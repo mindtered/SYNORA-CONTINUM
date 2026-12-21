@@ -2,57 +2,57 @@
 
 ![SYNORA CONTINUM — Your hardware. One ecosystem.](./synora.svg)
 
-**Твоё оборудование. Единая экосистема.**
+**Your hardware. One ecosystem.**
 
-**Русский** · [English](README.en.md) · [Принципы проекта](PRINCIPLES.md)
+**English** · [Русский](README.ru.md) · [Project principles (RU)](PRINCIPLES.md)
 
-[**Скачать 0.8.0 Preview для Windows x64**](https://github.com/mindtered/SYNORA-CONTINUM/raw/refs/heads/main/downloads/Synora-0.8.0-win-x64.zip) · [SHA-256](downloads/SHA256SUMS.txt)
+[**Download 0.8.0 Preview for Windows x64**](https://github.com/mindtered/SYNORA-CONTINUM/raw/refs/heads/main/downloads/Synora-0.8.0-win-x64.zip) · [SHA-256](downloads/SHA256SUMS.txt)
 
 </div>
 
 # SYNORA CONTINUM
 
-> **SYNORA не устанавливается на устройство. Устройство подключается к SYNORA.**
+> **You don’t install SYNORA on a device. You connect the device to SYNORA.**
 
-Мониторинг компьютера, адресная подсветка и управление охлаждением в одном локальном приложении. Без аккаунта, облака и рекламы. Это предварительная сборка для ограниченного набора оборудования.
+SYNORA CONTINUM brings PC monitoring, addressable RGB lighting and cooling control into one local app. It works offline without an account or ads. This preview supports a limited set of devices.
 
-## Первый запуск
+## Getting started
 
-1. Распакуй **весь** ZIP в отдельную папку. Закрой предыдущую версию через трей и запусти `bin\Synora.exe`. Нужны Windows x64 и .NET Framework 4.8. Файл без цифровой подписи.
-2. Начни с Overview и Pulse. Базовые показатели доступны без повышения прав. Для CPU, платы и DDR может потребоваться [PawnIO](https://pawnio.eu/) и переключатель «Доступ к железу». Драйвер устанавливается отдельно.
-3. Перед управлением устройством закрой другие программы, которые меняют его настройки. Не запускай несколько контроллеров вентиляторов одновременно.
+1. Extract the **entire ZIP** into its own folder. Exit any older version from the system tray and run `bin\Synora.exe`. This unsigned preview requires Windows x64 and .NET Framework 4.8. To switch to English, open **Настройки → Язык** and select **English**.
+2. Start with **Overview** and **Pulse**. Basic monitoring works without administrator privileges. Some CPU, motherboard and DDR features require a separate [PawnIO](https://pawnio.eu/) installation and the **Hardware access** setting.
+3. Close other apps that control the same devices before applying changes. Run only one fan controller at a time.
 
-При первом запуске 0.8 читает настройки предыдущей версии. Свои изменения она сохраняет в `%LOCALAPPDATA%\SynoraContinum\settings-08.json`. Автозагрузка переключается вручную.
+On first launch, version 0.8 reads your previous settings and saves changes to `%LOCALAPPDATA%\SynoraContinum\settings-08.json`. You can enable startup manually in Settings.
 
-## Новое в 0.8 · Sync
+## New in 0.8 · Optional Sync profiles
 
-Общие профили выключены по умолчанию. Обычные профили RGB и охлаждения продолжают работать независимо.
+1. Enable **Sync** in Settings to show **Combined profiles** in Overview.
+2. Set up lighting in RGB and, optionally, cooling curves in Pulse.
+3. Choose **Save current**, select the components to include and name the profile.
+4. Select the profile and choose **Apply**. Cooling changes require confirmation. Combined profiles never apply automatically.
 
-1. В настройках включи **«Общие профили на вкладке Overview»**.
-2. Настрой подсветку в RGB. В Pulse при желании подготовь кривые. На вкладке Overview нажми **«Сохранить текущие»**.
-3. Отметь нужные компоненты и задай имя. Например, сохрани только розово-бирюзовую подсветку DDR и NZXT, чтобы профиль не касался оборотов.
-4. Выбери профиль и нажми **«Применить»**. Для охлаждения потребуется подтверждение. Автоматического запуска общих профилей нет.
+Sync captures the current editor settings, including unsaved changes. It saves all DDR zones, selected NZXT lighting zones and selected Smart fan channels. Turning off Sync hides the panel and keeps your profiles.
 
-Sync хранит копии настроек редакторов, включая несохранённые изменения. В профиль попадают все зоны DDR, выбранные зоны NZXT и отмеченные каналы Smart. Отключение Sync скрывает панель и сохраняет профили. Если устройство отсутствует, проверка останавливает применение. При обрыве связи во время записи часть устройств может уже получить настройки. Автоматического отката нет.
+If a required device is missing, SYNORA stops before applying the profile. If a connection fails during a write, some devices may already have changed. There is no automatic rollback.
 
-## Поддержка оборудования
+## Hardware support
 
-| Раздел | Возможности и ограничения |
+| Section | Features and limits |
 | --- | --- |
-| Overview | Сведения Windows, CPU, оперативная память, накопители и графики |
-| Pulse | NVIDIA через NVML, доступные датчики платы через LibreHardwareMonitor, отдельный адаптер Ryzen 7 5700X |
-| RGB | NZXT Kraken X2 (170E), Smart Device V2 (2006), совместимые аксессуары, четыре модуля TOUGHRAM DDR4 на проверенной комбинации ENE и SMBus |
-| Охлаждение | Аппаратные кривые Kraken по жидкости. Экспериментальные программные кривые трёх PWM-каналов Smart Device V2 |
+| Overview | Windows system information, CPU, memory, storage and charts |
+| Pulse | NVIDIA via NVML, available motherboard sensors via LibreHardwareMonitor and a dedicated Ryzen 7 5700X temperature adapter |
+| RGB | NZXT Kraken X2 (170E), Smart Device V2 (2006), compatible accessories and four TOUGHRAM DDR4 modules on the tested ENE and SMBus configuration |
+| Cooling | Hardware curves based on Kraken coolant temperature and experimental software curves for three Smart Device V2 PWM channels |
 
-Программа проверяет оборудование перед созданием адаптеров. Поддерживаемые модели ограничены проверками в [Core.cs](src/Core.cs). Код адаптеров поставляется вместе с программой. Обнаружение названия устройства само по себе не даёт доступа к управлению.
+SYNORA ships with its adapters and loads them after hardware detection. A device can appear in the system inventory even when control is unavailable. See the [detection rules](src/Core.cs).
 
-**Охлаждение.** Проверяй фактические обороты и температуры после изменения кривых. Для программных кривых Smart оставь SYNORA запущенной. При потере данных или выходе защитный процесс запрашивает 100% на управляемых каналах. При потере USB, зависании ОС или завершении обоих процессов команда может не дойти. Старые кривые CAM не восстанавливаются. Подробности в [руководстве](GUIDE.md).
+**Cooling.** Check actual RPM and temperatures after changing curves. Keep SYNORA running for Smart Device software curves. On exit or loss of sensor data, the helper requests 100% duty on controlled channels. The command may fail if USB disconnects, Windows freezes or both processes terminate. SYNORA cannot restore previous CAM curves. See the [guide in Russian](GUIDE.md).
 
-## Сборка и тесты
+## Development
 
-В PowerShell 7 на Windows x64 запусти `.\Build.ps1`, затем `.\Test.ps1`. При первой сборке Restore.ps1 получает пакеты из NuGet и проверяет SHA-256 по packages.lock. Готовая сборка работает локально. Тесты профилей и выбора адаптеров используют синтетические данные. Применение общих профилей на физическом оборудовании в этой версии пока не проверено.
+Use PowerShell 7 on Windows x64. Run `.\Build.ps1` then `.\Test.ps1`. Restore downloads pinned NuGet packages and verifies their hashes. Offline tests cover adapter selection and profile serialization. Applying combined profiles to physical devices has not yet been tested.
 
-[Компоненты и лицензии](THIRD-PARTY.md) · [Обратная связь](https://github.com/mindtered/SYNORA-CONTINUM/issues)
+[Dependencies and licenses](THIRD-PARTY.md) · [Issues](https://github.com/mindtered/SYNORA-CONTINUM/issues)
 
-**Не заменяй. Объединяй.**  
-*Сложность внутри. Простота снаружи.*
+**Don't replace. Connect.**<br>
+*Complexity within. Simplicity beyond.*

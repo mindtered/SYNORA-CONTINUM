@@ -12,7 +12,7 @@ foreach ($line in Get-Content packages.lock) {
 $stage = Join-Path "$PSScriptRoot/results" ([guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Force "$stage/bin" | Out-Null
 Copy-Item -LiteralPath $files.FullName -Destination "$stage/bin"
-Copy-Item GUIDE.md,README.md,README.en.md,THIRD-PARTY.md,PRINCIPLES.md,synora.svg,notices -Destination $stage -Recurse
+Copy-Item GUIDE.md,README.md,README.ru.md,THIRD-PARTY.md,PRINCIPLES.md,synora.svg,notices -Destination $stage -Recurse
 Compress-Archive -Path "$stage/*" -DestinationPath "downloads/$archive" -Force
 $hash=(Get-FileHash "downloads/$archive").Hash.ToLowerInvariant()
 "$hash  $archive" | Set-Content downloads/SHA256SUMS.txt -Encoding ascii
