@@ -1,0 +1,12 @@
+/bin/
+/deps/
+/results/
+*.tmp
+*.log
+*.json
+*.user
+*.pdb
+/.vs/
+/src/Check.cs
+/measure.txt
+/*.png

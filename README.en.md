@@ -2,61 +2,39 @@
 
 ![SYNORA CONTINUM — Your hardware. One ecosystem.](./synora.svg)
 
-**Your hardware. One ecosystem.**
+[Русский](README.md) · **English**
 
-**English** · [Русский](README.md)
+[**Download 0.8.0 Preview for Windows x64**](https://github.com/mindtered/SYNORA-CONTINUM/raw/refs/heads/main/downloads/Synora-0.8.0-win-x64.zip) · [SHA-256](downloads/SHA256SUMS.txt)
 
 </div>
 
 # SYNORA CONTINUM
 
-> **You don’t install SYNORA on a device. You connect the device to SYNORA.**
+> You don’t install SYNORA on a device. You connect the device to SYNORA.
 
-SYNORA CONTINUM brings PC monitoring and lighting controls into one window. It automatically detects hardware at startup and keeps settings on your PC. It works offline without an account.
+A single local app for monitoring, lighting and cooling. No account, cloud service or ads. Device support is limited in this preview.
 
-The idea grew out of Nord RAM. We wanted to pick a color, save a profile and close the app. Our goal is to keep that experience just as simple across popular PC components from different manufacturers.
+## Getting started
 
-**Windows 11 x64 · Version 0.3.1 is in local testing.** This repository currently contains project information only. Source code and public builds are not available yet.
+Extract the entire ZIP into its own folder. Exit older copies from the system tray and run `bin\Synora.exe` on Windows x64 with .NET Framework 4.8. This preview is unsigned. Choose English under Настройки → Язык.
 
-## One window for your PC
+Start with Overview and Pulse. Base monitoring works without elevation. Some CPU, motherboard and DDR functions require [PawnIO](https://pawnio.eu/) installed separately and Hardware access enabled. Close competing controllers before writing settings. On first run the app reads previous settings. It saves changes to a separate `settings-08.json` in the local SynoraContinum app data folder.
 
-| View | What you can do |
-| --- | --- |
-| **Overview** | Check your hardware, copy the configuration and review the last 60 CPU, GPU and memory samples. |
-| **RGB** | Select memory modules and lighting zones, preview colors, save a profile and restore it at sign-in. |
-| **Pulse** | Check CPU and GPU temperatures, GPU power, coolant temperature and pump speed. |
-| **Settings** | Choose a language, accent color, polling interval and tray behavior. Transfer settings using JSON. |
+## Optional profiles
 
-## How hardware discovery works
+Enable Sync in Settings to show Combined profiles in Overview. Prepare the desired lighting in RGB and optional cooling curves in Pulse. Choose **Save current**, select components and enter a name. The snapshot includes editor changes, all DDR zones, selected NZXT lighting zones and selected Smart fan channels. Choose Apply to send a profile. Cooling needs confirmation. Missing devices block application. A connection failure can leave partial changes. There is no automatic rollback. Disabling Sync keeps your profiles.
 
-SYNORA identifies components at startup. After a hardware change, you can scan again from Settings. There’s no need to select a manufacturer or model manually.
+## Hardware
 
-**Discovery, monitoring and control are verified separately.** For example, SYNORA may detect a cooler and read its pump speed before we can safely adjust it. The fan curve in version 0.3.1 is a preview only.
+Windows inventory and system metrics are built in. Other adapters start after detection. Supported paths include NVIDIA NVML, motherboard sensors via LibreHardwareMonitor, Ryzen 7 5700X temperature, specific ENE TOUGHRAM DDR4 kits and NZXT Kraken X2 (170E) and Smart Device V2 (2006). See [detection rules](src/Core.cs).
 
-Lighting control has been tested on a limited set of memory modules. Available readings depend on the sensors in your PC. Some features require PawnIO and Windows approval once per session. Basic monitoring works without elevated access.
+Kraken curves use coolant temperature. Experimental Smart Device PWM curves require SYNORA running. On stop or missing data the helper requests 100% on controlled channels. This cannot be guaranteed if USB fails, Windows freezes or both processes terminate. CAM settings cannot be restored automatically. Monitor temperatures and RPM after changes.
 
-## More devices, the same simple interface
+## Development
 
-We aim to support popular CPUs, graphics cards, motherboards, memory, cooling systems and RGB controllers inside the PC. Three principles guide each new integration.
+Use PowerShell 7 on Windows x64. Run `.\Build.ps1` then `.\Test.ps1`. Restore downloads pinned NuGet packages and verifies their hashes. Offline tests cover adapter selection and profile serialization. Applying combined profiles to physical devices has not yet been tested.
 
-- **Show what matters.** Offer controls that work with the hardware in your PC.
-- **Keep it lightweight.** Modules share one source of readings. Sensor polling pauses when the window is minimized.
-- **Verify compatibility.** First confirm that the device is detected and reports accurate data. Then test control commands separately.
+[Principles](PRINCIPLES.md) · [Dependencies and licenses](THIRD-PARTY.md) · [Issues](https://github.com/mindtered/SYNORA-CONTINUM/issues)
 
-## Platform roadmap
-
-We currently test SYNORA on Windows 11 x64. We plan to support *nix systems, starting with Linux, including NixOS. There is no release date yet.
-
-[Request a device or report an issue](https://github.com/mindtered/SYNORA-CONTINUM/issues) · Include the model and the feature you need. Please omit serial numbers and computer names.
-
----
-
-<div align="center">
-
-**Don't replace. Connect.**
-
+**Don't replace. Connect.**  
 *Complexity within. Simplicity beyond.*
-
-<sub>SYNTHARIDA Research Division · 2026</sub>
-
-</div>
