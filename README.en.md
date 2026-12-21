@@ -12,9 +12,9 @@
 
 > **You don’t install SYNORA on a device. You connect the device to SYNORA.**
 
-It started with four sticks of RAM. We wanted to pick one or all four, set a color, save a profile and close the app. That became Nord RAM. The same idea now guides how we bring other PC components into SYNORA.
+SYNORA CONTINUM brings PC monitoring and lighting controls into one window. It automatically detects hardware at startup and keeps settings on your PC. It works offline without an account.
 
-SYNORA CONTINUM brings hardware monitoring and lighting controls into one window. Settings stay on your PC. The app works offline without an account.
+The idea grew out of Nord RAM. We wanted to pick a color, save a profile and close the app. Our goal is to keep that experience just as simple across popular PC components from different manufacturers.
 
 **Windows 11 x64 · Version 0.3.1 is in local testing.** This repository currently contains project information only. Source code and public builds are not available yet.
 
@@ -27,27 +27,25 @@ SYNORA CONTINUM brings hardware monitoring and lighting controls into one window
 | **Pulse** | Check CPU and GPU temperatures, GPU power, coolant temperature and pump speed. |
 | **Settings** | Choose a language, accent color, polling interval and tray behavior. Transfer settings using JSON. |
 
-## Compatibility
+## How hardware discovery works
 
-We verify discovery and control separately. Support currently depends on the exact hardware and controller.
+SYNORA identifies components at startup. After a hardware change, you can scan again from Settings. There’s no need to select a manufacturer or model manually.
 
-| Hardware | Verified in local testing |
-| --- | --- |
-| Thermaltake TOUGHRAM DDR4 on MSI X470 Gaming Pro Max | Lighting for four ENE modules with five zones each. Effects apply to a whole module. |
-| AMD Ryzen 7 5700X | Load, Windows-reported clock and Tctl/Tdie temperature via PawnIO. |
-| NVIDIA GeForce RTX 2070 SUPER | Load, temperature, clock, power and VRAM usage via NVML. |
-| NZXT Kraken X2 | Coolant temperature, radiator fan speed and pump speed. |
-| NZXT Smart Device V2 | Detection only. Controls are pending. |
+**Discovery, monitoring and control are verified separately.** For example, SYNORA may detect a cooler and read its pump speed before we can safely adjust it. The fan curve in version 0.3.1 is a preview only.
 
-**Hardware access.** Ryzen temperature readings and memory lighting require PawnIO. Windows asks for UAC approval once per session. You can turn access off in the app and keep basic monitoring running.
+Lighting control has been tested on a limited set of memory modules. Available readings depend on the sensors in your PC. Some features require PawnIO and Windows approval once per session. Basic monitoring works without elevated access.
 
-The fan curve is a preview only. It does not change fan speeds. Missing readings appear as “Unavailable.”
+## More devices, the same simple interface
 
-## Up next
+We aim to support popular CPUs, graphics cards, motherboards, memory, cooling systems and RGB controllers inside the PC. Three principles guide each new integration.
 
-- Test ring and logo lighting on the Kraken X2.
-- Identify available lighting channels on the Smart Device V2.
-- Reduce tray memory use and test recovery after sleep.
+- **Show what matters.** Offer controls that work with the hardware in your PC.
+- **Keep it lightweight.** Modules share one source of readings. Sensor polling pauses when the window is minimized.
+- **Verify compatibility.** First confirm that the device is detected and reports accurate data. Then test control commands separately.
+
+## Platform roadmap
+
+We currently test SYNORA on Windows 11 x64. We plan to support *nix systems, starting with Linux, including NixOS. There is no release date yet.
 
 [Request a device or report an issue](https://github.com/mindtered/SYNORA-CONTINUM/issues) · Include the model and the feature you need. Please omit serial numbers and computer names.
 
@@ -62,4 +60,3 @@ The fan curve is a preview only. It does not change fan speeds. Missing readings
 <sub>SYNTHARIDA Research Division · 2026</sub>
 
 </div>
-
