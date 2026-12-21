@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="292" viewBox="0 0 1200 292" role="img" aria-label="SYNORA CONTINUM — Your hardware. One ecosystem.">
+<defs>
+<pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.25" fill="#35414b"/></pattern>
+<g id="dimm"><rect x="-15" y="-75" width="30" height="150" rx="4" fill="#151c24" stroke="#516271" stroke-width="2"/><path d="M-7 -67V67" stroke="#65ddeb" stroke-width="6" stroke-dasharray="24 4"/><path d="M5 -66V66" stroke="#354250" stroke-width="9" stroke-dasharray="21 7"/></g>
+</defs>
+<rect width="1200" height="292" rx="12" fill="#090b0e"/>
+<rect x="671" y="12" width="512" height="268" fill="url(#grid)"/>
+<path fill="#65ddeb" transform="translate(56 84) scale(.86)" d="M32 4H160L128 44H0Z M0 54H128L160 94H32Z M32 104H160L128 144H0Z"/>
+<g font-family="Segoe UI,Arial,sans-serif"><text x="238" y="127" font-size="54" font-weight="700" fill="#e6e9ed" letter-spacing="7">SYNORA</text>
+<text x="241" y="171" font-size="26" fill="#65ddeb" letter-spacing="9">CONTINUM</text>
+<text x="241" y="215" font-size="21" fill="#a7b1bd">Your hardware. One ecosystem.</text></g>
+<path d="M627 146H719L735 146 753 100 774 201 796 126 808 146H895M895 146V98L919 74H948M895 146V194L919 218H948M1130 146H1200" stroke="#65ddeb" fill="none" stroke-width="2"/>
+<g fill="#65ddeb"><circle cx="627" cy="146" r="4"/><circle cx="895" cy="146" r="5"/><circle cx="948" cy="74" r="4"/><circle cx="948" cy="218" r="4"/></g>
+<g xmlns:xlink="http://www.w3.org/1999/xlink"><use xlink:href="#dimm" x="976" y="146"/><use xlink:href="#dimm" x="1018" y="146"/><use xlink:href="#dimm" x="1060" y="146"/><use xlink:href="#dimm" x="1102" y="146"/></g></svg>
