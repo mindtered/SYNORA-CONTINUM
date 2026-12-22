@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="320" viewBox="0 0 1200 320" role="img" aria-labelledby="title desc">
-<title id="title">SYNORA CONTINUM — Your hardware. One ecosystem.</title>
+<title id="title">SYNORA CONTINUUM — Your hardware. One ecosystem.</title>
 <desc id="desc">CPU, cooling, GPU, monitoring, motherboard and RGB surround a shared core.</desc>
 <defs>
 <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#35414b"/></pattern>
@@ -13,7 +13,7 @@
 <rect x="599" y="12" width="585" height="296" fill="url(#grid)" opacity=".55"/>
 <g transform="translate(0 14)"><path fill="#65ddeb" transform="translate(56 84) scale(.86)" d="M32 4H160L128 44H0Z M0 54H128L160 94H32Z M32 104H160L128 144H0Z"/>
 <g font-family="Segoe UI,Arial,sans-serif"><text x="238" y="127" font-size="54" font-weight="700" fill="#e6e9ed" letter-spacing="7">SYNORA</text>
-<text x="241" y="171" font-size="26" fill="#65ddeb" letter-spacing="9">CONTINUM</text>
+<text x="241" y="171" font-size="26" fill="#65ddeb" letter-spacing="9">CONTINUUM</text>
 <text x="241" y="215" font-size="21" fill="#a7b1bd">Your hardware. One ecosystem.</text></g></g>
 <g fill="none" stroke="url(#wave)" stroke-width="1.6" stroke-dasharray=".1 5" stroke-linecap="round"><path d="M555 151 C665 268 705 7 804 145 S998 246 1068 155 S1180 96 1240 120"/>
 <path d="M555 154.3 C665 258.3 705 20.4 804 146.2 S998 236.8 1068 158.6 S1180 105.4 1240 121.1"/>

@@ -3,7 +3,7 @@ Set-Location $PSScriptRoot
 .\Build.ps1
 .\Test.ps1
 New-Item -ItemType Directory -Force downloads | Out-Null
-$version = '0.8.0'
+$version = '0.9.9'
 $archive = "Synora-$version-win-x64.zip"
 $files = @(Get-Item bin/Synora.exe)
 foreach ($line in Get-Content packages.lock) {
