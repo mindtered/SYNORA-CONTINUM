@@ -5,7 +5,8 @@ using System.Threading;
 
 public sealed class Cooling {
     static readonly int[] old={30,33,36,40,45,50};
-    public static readonly int[] Degrees={30,32,33,35,36,38,40,42,45,48,50};
+    static readonly int[] preview={30,32,33,35,36,38,40,42,45,48,50};
+    public static readonly int[] Degrees={30,35,40,45,50};
     internal static readonly int[] Chip={30,35,40,45,50,55,60,65,70,75,80,85};
     public int Source; // 0 coolant, 1 CPU, 2 GPU, 3 hotter
     public int[] Fan={40,50,60,70,90,100},Pump={65,70,80,90,100,100};
@@ -19,11 +20,11 @@ public sealed class Cooling {
         for(int i=1;i<n;i++)if(a[i]<a[i-1])throw new InvalidDataException("PWM");
     }
     static int[] Expand(int[] a,int minimum){
-        if(a!=null&&a.Length==6){
-            Verify(a,6,minimum,4);
+        if(a!=null&&(a.Length==6||a.Length==11)){
+            Verify(a,a.Length,minimum,a.Length==6?4:8);
             return Degrees.Select(t=>At(a,t)).ToArray();
         }
-        Verify(a,Degrees.Length,minimum,8);return a;
+        Verify(a,Degrees.Length,minimum,3);return a;
     }
     public void Validate(){
         if(Source<0||Source>3)throw new InvalidDataException("Temperature source");
@@ -40,7 +41,7 @@ public sealed class Cooling {
             return a[i-1]+(int)Math.Ceiling((a[i]-a[i-1])*(t-axis[i-1])/(axis[i]-axis[i-1]));
         return 100;
     }
-    public static int At(int[] a,double t){return Interpolate(a.Length==6?old:Degrees,a,t);}
+    public static int At(int[] a,double t){return Interpolate(a.Length==6?old:a.Length==11?preview:Degrees,a,t);}
     internal static double Sensor(Sample s,int source){
         double cpu=s.Get("cpuT")??-1,gpu=s.Get("gpuT")??-1;
         if((source!=1&&!(cpu>=5&&cpu<=125))||(source!=0&&!(gpu>=5&&gpu<=125)))return -1;

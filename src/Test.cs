@@ -217,8 +217,8 @@ partial class App {
                 }
                 var invalid=new Cooling();invalid.Fan[3]=0;
                 try{invalid.Validate();throw new Exception("Invalid curve accepted");}catch(InvalidDataException){}
-                var migrated=Settings.First();migrated.Curves[1].Validate();migrated.Curves[1].Fan[2]=51;migrated.Save("check05.json");
-                if(Settings.Load("check05.json").Curves[1].Fan[2]!=51)throw new Exception("Profiles");
+                var migrated=Settings.First();migrated.Curves[1].Validate();migrated.Curves[1].Fan[2]=71;migrated.Save("check05.json");
+                if(Settings.Load("check05.json").Curves[1].Fan[2]!=71)throw new Exception("Profiles");
                 await Task.Run(()=>access.Open());
                 Navigate(2);advanced=true;Draw();
                 for(int i=0;i<70&&!core.Current.Keys.Any(k=>k.StartsWith("board|"));i++)await Task.Delay(150);

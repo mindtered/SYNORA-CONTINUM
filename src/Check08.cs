@@ -186,6 +186,8 @@ partial class App {
             }
             for(int i=0;i<Cooling.Degrees.Length;i++)Assert06(Cooling.At(a,Cooling.Degrees[i])==a[i],"liquid anchor");
         }
+        foreach(var axis in new[]{Cooling.Degrees,Cooling.Chip})
+            for(int i=0;i<axis.Length;i++)Assert06(axis[i]==30+i*5,"five degree spacing");
         var rule=CaseCurve.Shared(CaseCurve.Defaults().Take(3).ToArray());
         Assert06(rule.Points.Length==12&&rule.Points[10]==100&&rule.Points[11]==100,"shared PWM");
         var data=new Sample{{"cpuT",38},{"gpuT",45},{"liquid",33}};

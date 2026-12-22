@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Management;
+using System.Diagnostics.Eventing.Reader;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
@@ -186,6 +187,25 @@ class WindowsSensors:IAdapter,IDisposable {
     [DllImport("kernel32")] static extern bool GetSystemTimes(out long idle,out long kernel,out long user);
     [DllImport("kernel32")] static extern bool GlobalMemoryStatusEx([In,Out]long[] mem);
     [DllImport("kernel32")] static extern long GetTickCount64();
+    // Fast startup preserves the kernel clock. Read the last full or hybrid boot once.
+    static readonly Lazy<DateTime?> boot = new Lazy<DateTime?>(LastBoot);
+    static DateTime? LastBoot(){
+        try{
+            var q=new EventLogQuery("System",PathType.LogName,
+                "*[System[Provider[@Name='Microsoft-Windows-Kernel-Boot'] and EventID=27] and EventData[Data[@Name='BootType']=0 or Data[@Name='BootType']=1]]");
+            q.ReverseDirection=true;
+            using(var reader=new EventLogReader(q))
+            using(var entry=reader.ReadEvent()){
+                if(entry!=null && entry.TimeCreated.HasValue)return entry.TimeCreated.Value.ToUniversalTime();
+            }
+        }catch(EventLogException){}catch(UnauthorizedAccessException){}catch(System.Security.SecurityException){}
+        return null;
+    }
+    static long UptimeSeconds(){
+        var now=DateTime.UtcNow;
+        if(boot.Value.HasValue && boot.Value.Value<=now)return (long)(now-boot.Value.Value).TotalSeconds;
+        return GetTickCount64()/1000;
+    }
     [DllImport("powrprof.dll")] static extern int CallNtPowerInformation(int level,IntPtr input,int bytes,[Out]int[] output,int size);
     long prev,total;
     int[] freq=new int[Environment.ProcessorCount*6];
@@ -201,7 +221,7 @@ class WindowsSensors:IAdapter,IDisposable {
         if(GlobalMemoryStatusEx(mem)&&mem[1]>0){
             s["ram"]=100.0*(mem[1]-mem[2])/mem[1];s["used"]=(mem[1]-mem[2])/1073741824.0;s["total"]=mem[1]/1073741824.0;
         }
-        s["up"]=GetTickCount64()/1000;
+        s["up"]=UptimeSeconds();
         ReadClock(s);
     }
 }
