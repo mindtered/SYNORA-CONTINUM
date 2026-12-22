@@ -87,7 +87,7 @@ partial class App {
             };
             bars[i].PreviewMouseLeftButtonUp+=delegate{DispatcherRefresh();};
             
-            var tag=Text("RGB"[i].ToString(),14,new[]{"#FF7088","#63DA99","#6FAAFF"}[i],true);tag.Width=22;
+            var tag=Text("RGB"[i].ToString(),14,(cfg.LightTheme?new[]{"#B42640","#167040","#225EB3"}:new[]{"#FF7088","#63DA99","#6FAAFF"})[i],true);tag.Width=22;
             controls.Children.Add(Track(tag,bars[i],labs[i]));
         }
         controls.Children.Add(Gap(6));controls.Children.Add(swatch);
@@ -97,7 +97,3 @@ partial class App {
     }
     void DispatcherRefresh(){win.Dispatcher.BeginInvoke(new Action(()=>{if(!closed&&page==1)Draw();}));}
 }
-
-
-
-

@@ -4,21 +4,56 @@ using System.Linq;
 using System.Threading;
 
 public sealed class Cooling {
-    public static readonly int[] Degrees={20,30,35,40,45,50};
+    static readonly int[] old={30,33,36,40,45,50};
+    public static readonly int[] Degrees={30,32,33,35,36,38,40,42,45,48,50};
+    internal static readonly int[] Chip={30,35,40,45,50,55,60,65,70,75,80,85};
+    public int Source; // 0 coolant, 1 CPU, 2 GPU, 3 hotter
     public int[] Fan={40,50,60,70,90,100},Pump={65,70,80,90,100,100};
-    public Cooling Copy(){return new Cooling{Fan=(int[])Fan.Clone(),Pump=(int[])Pump.Clone()};}
-    public void Validate(){
-        foreach(var a in new[]{Fan,Pump}){
-            if(a==null||a.Length!=6||a[5]!=100)throw new InvalidDataException("Curve");
-            for(int i=0;i<6;i++)if(a[i]>(100)||a[i]<(a==Fan?35:60)||(i>0&&a[i]<a[i-1])||(i==4&&a[i]<85))
-                throw new InvalidDataException("PWM");
-        }
+    public int[] ChipFan,ChipPump;
+    public Cooling Copy(){
+        Validate();
+        return new Cooling{Source=Source,Fan=Fan.ToArray(),Pump=Pump.ToArray(),ChipFan=ChipFan.ToArray(),ChipPump=ChipPump.ToArray()};
     }
-    public static int At(int[] a,double t){
-        if(t<=20)return a[0];
-        for(int i=1;i<6;i++)if(t<=Degrees[i])return a[i-1]+(int)Math.Round((a[i]-a[i-1])*(t-Degrees[i-1])/(Degrees[i]-Degrees[i-1]));
+    internal static void Verify(int[] a,int n,int minimum,int hot){
+        if(a==null||a.Length!=n||a[0]<minimum||a[n-1]!=100||a[hot]<85)throw new InvalidDataException("PWM");
+        for(int i=1;i<n;i++)if(a[i]<a[i-1])throw new InvalidDataException("PWM");
+    }
+    static int[] Expand(int[] a,int minimum){
+        if(a!=null&&a.Length==6){
+            Verify(a,6,minimum,4);
+            return Degrees.Select(t=>At(a,t)).ToArray();
+        }
+        Verify(a,Degrees.Length,minimum,8);return a;
+    }
+    public void Validate(){
+        if(Source<0||Source>3)throw new InvalidDataException("Temperature source");
+        Fan=Expand(Fan,35);Pump=Expand(Pump,60);
+        if(ChipFan==null&&ChipPump==null&&Source==0){
+            ChipFan=Chip.Select(t=>At(Fan,30+(t-30)*20.0/55)).ToArray();
+            ChipPump=Chip.Select(t=>At(Pump,30+(t-30)*20.0/55)).ToArray();
+        }
+        Verify(ChipFan,12,35,10);Verify(ChipPump,12,60,10);
+    }
+    internal static int Interpolate(int[] axis,int[] a,double t){
+        if(t<=axis[0])return a[0];
+        for(int i=1;i<axis.Length;i++)if(t<=axis[i])
+            return a[i-1]+(int)Math.Ceiling((a[i]-a[i-1])*(t-axis[i-1])/(axis[i]-axis[i-1]));
         return 100;
     }
+    public static int At(int[] a,double t){return Interpolate(a.Length==6?old:Degrees,a,t);}
+    internal static double Sensor(Sample s,int source){
+        double cpu=s.Get("cpuT")??-1,gpu=s.Get("gpuT")??-1;
+        if((source!=1&&!(cpu>=5&&cpu<=125))||(source!=0&&!(gpu>=5&&gpu<=125)))return -1;
+        return source==0?cpu:source==1?gpu:Math.Max(cpu,gpu);
+    }
+    internal int Demand(Sample s,bool pump){
+        double liquid=s.Get("liquid")??-1,t=Sensor(s,Source-1);
+        if(Source==0||t<0||!(liquid>=10&&liquid<50))return 100;
+        int floor=liquid<=35?(pump?60:35):liquid<=45?
+            (int)Math.Ceiling((pump?60:35)+(liquid-35)*(pump?2.5:5)):85+(int)Math.Ceiling((liquid-45)*3);
+        return Math.Max(floor,Interpolate(Chip,pump?ChipPump:ChipFan,t));
+    }
+    // The device still needs the entire 36-entry table, including coolant below the editor range.
     public static int Temp(int i){return i<30?20+i:50+2*(i-30);}
     public static string Status(byte[] r){
         int f=r[3]*256+r[4],p=r[5]*256+r[6];
@@ -81,7 +116,9 @@ partial class Nzxt {
             Duty((ch==0?128:192)+i,t,Cooling.At(ch==0?curve.Fan:curve.Pump,t));
         }
     }
+    internal void LiveDuty(int fan,int pump){
+        if(fan<35||pump<60||fan>100||pump>100)throw new IOException("PWM");
+        Duty(0,0,fan);Duty(64,0,pump);
+    }
     internal void Boost(){Duty(0,0,100);}
 }
-
-

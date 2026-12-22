@@ -41,7 +41,7 @@ partial class App {
         }
         if(redraw)Draw();
     }
-    static int Blend(int a,int b,int step,int length){
+    internal static int Blend(int a,int b,int step,int length){
         int c=0;
         for(int k=0;k<24;k+=8)c|=((((a>>k)&255)*(length-step)+((b>>k)&255)*step+length/2)/length)<<k;
         return c;
@@ -90,7 +90,7 @@ partial class App {
                 board.Children.Add(new Border{Child=b,BorderThickness=new Thickness(2),CornerRadius=new CornerRadius(6),Padding=new Thickness(2),Margin=new Thickness(2),BorderBrush=B(Chosen(ix)?W:D)});
             }
         }
-        var left=Stack(Pair(Text(T("Зоны памяти","Memory zones"),17),Text(cells.Length+" / 20",14,cfg.Accent,true)),Gap(8),board,Gap(10),
+        var left=Stack(Pair(Text(T("Зоны памяти","Memory zones"),17),Text(cells.Length+" / 20",14,accentInk,true)),Gap(8),board,Gap(10),
             Text(T("Клик · одна зона    Ctrl · несколько    Shift · прямоугольник","Click · one zone    Ctrl · multiple    Shift · rectangle"),13,M),Gap(5),
             Text(T("DIMM выбирает планку. LED выбирает ряд на всех планках.","DIMM selects a module. LED selects a row across all modules."),13,M));
         var edit=Stack(Text(T("Эффект планки","Module effect"),15,M),Gap(7));
@@ -141,5 +141,3 @@ partial class App {
         Add(actions,Text(T("Запись выбранных и изменённых планок. Каждый профиль хранит все 20 зон.","Apply writes selected and edited modules. Profiles store all 20 zones."),13,M),Line());
     }
 }
-
-

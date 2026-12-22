@@ -7,7 +7,7 @@ using System.Diagnostics;
 partial class Nzxt {
     internal static readonly object SmartLock=new object();
     internal byte[] Fans(bool start){
-        if(product!=Smart||!Compatible)throw new IOException("Smart Device V2");
+        if(!Catalog.Hub(product)||!Compatible)throw new IOException("NZXT PWM");
         HidD_FlushQueue(io.SafeFileHandle);
         if(start){
             var setup=new byte[64];new byte[]{96,2,1,232,1,1,232,1}.CopyTo(setup,0);WriteReport(setup);
@@ -21,7 +21,7 @@ partial class Nzxt {
             for(int i=0;i<3;i++)if(data[16+i]>2||data[40+i]>100||Rpm(data,i)>15000)throw new InvalidDataException("Smart RPM");
             return data;
         }
-        throw new TimeoutException("Smart Device V2 · RPM");
+        throw new TimeoutException("NZXT PWM · RPM");
     }
     internal static int Rpm(byte[] data,int i){return data[24+2*i]+256*data[25+2*i];}
     internal static byte[] Pwm(int i,int duty){
@@ -29,10 +29,7 @@ partial class Nzxt {
         var data=new byte[64];data[0]=98;data[1]=1;data[2]=(byte)(1<<i);data[3+i]=(byte)duty;return data;
     }
     internal void SetFan(int i,int duty){
-        if(product!=Smart||!Compatible)throw new IOException("Smart Device V2");
+        if(!Catalog.Hub(product)||!Compatible)throw new IOException("NZXT PWM");
         WriteReport(Pwm(i,duty));
     }
 }
-
-
-

@@ -17,9 +17,10 @@ partial class App {
         return count*Environment.SystemPageSize/1048576.0;
     }
     void Log(string s){File.AppendAllText("measure.txt",s+Environment.NewLine);}
-    void Shot(string name){
-        win.UpdateLayout();
-        var e=(FrameworkElement)win.Content;
+    void Shot(string name,Window source=null){
+        var target=source??win;
+        target.UpdateLayout();
+        var e=(FrameworkElement)target.Content;
         var bmp=new RenderTargetBitmap((int)e.ActualWidth,(int)e.ActualHeight,96,96,PixelFormats.Pbgra32);
         bmp.Render(e);
         var enc=new PngBitmapEncoder();enc.Frames.Add(BitmapFrame.Create(bmp));
@@ -34,6 +35,7 @@ partial class App {
             Log(string.Format("{0} WS={1:F2} MiB PrivateBytes={2:F2} MiB CPU={3:F3}% seconds={4:F2} PrivateWS={5:F2} MiB",name,ws/15/1048576,priv/15/1048576,(p.TotalProcessorTime-start).TotalSeconds*100/t.Elapsed.TotalSeconds/Environment.ProcessorCount,t.Elapsed.TotalSeconds,PrivateWs(p)));
         }
     }
+    bool DiscoveryTest{get{return bench&&Environment.GetEnvironmentVariable("SYNORA_DISCOVERY_TEST")=="1";}}
     async void Measure(){
         try{
             File.WriteAllText("measure.txt","FirstFrame="+startup.ElapsedMilliseconds+"ms · Process to first frame "+fullStartup+"ms\n");
@@ -42,6 +44,166 @@ partial class App {
             if(core==null)throw new Exception("No core");
             Log("Ready with two samples "+time.ElapsedMilliseconds+"ms kit="+core.Kit+" sensors="+string.Join(",",core.Current.Keys)+" errors="+string.Join(",",core.Errors));
 
+            if(DiscoveryTest&&Environment.GetEnvironmentVariable("SYNORA_SCALE_UI")=="1"){
+                for(int sample=0;sample<6;sample++){
+                    await Task.Delay(1050);
+                    Log("MHz "+core.Current.Get("mhz")+" / "+core.Current.Get("gpuHz"));
+                }
+                var s=core.Current;
+                Log("Liquid "+s.Get("liquid")+" radiator "+s.Get("radiator")+" pump "+s.Get("pump"));
+                if(core.HasSmart)try{
+                    Cooling.Check();
+                    using(var device=new Nzxt(core.Controller,true))fanData=await Task.Run(()=>device.Fans(false));
+                    for(int i=0;i<3;i++)Log("Fan "+(i+1)+" type="+fanData[16+i]+" rpm="+Nzxt.Rpm(fanData,i)+" duty="+fanData[40+i]);
+                }catch(Exception e){Log(e.GetBaseException().Message);}
+                win.Width=990;win.Height=1050;
+                advanced=true;Navigate(2);
+                InitCurves();drafts[1].Source=3;
+                if(core.HasKraken&&core.HasSmart){
+                    krakenHeader.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+                    caseHeader.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+                    Assert06(openKraken&&openCase,"curve expand");
+                    caseHeader.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+                    Assert06(!openCase&&openKraken,"curve collapse");
+                    openCase=true;
+                }
+                body.Children.Clear();bindings.Clear();
+                s["cpuT"]=38;s["gpuT"]=46;
+                CoolingPanel();Update(s);
+                await Task.Delay(250);Shot("Scales");
+                cfg.LightTheme=true;cfg.Language="en";Draw();body.Children.Clear();bindings.Clear();openCase=false;
+                drafts[1].Source=0;CoolingPanel();Update(s);await Task.Delay(180);Shot("Liquid");
+                Log("OK");return;
+            }
+            if(DiscoveryTest&&Environment.GetEnvironmentVariable("SYNORA_WIDGET_UI")=="1"){
+                Navigate(3);Assert06(!HasWidgets&&!Active,"widgets default");
+                win.Width=940;win.Height=770;
+                cfg.Desktop.Pulse=true;WidgetsChanged();
+                Assert06(pulseTile!=null&&flowTile==null&&poll.IsEnabled,"Pulse only");
+                cfg.Desktop.Flow=true;simulateFlow=true;WidgetsChanged();
+                var input=new Sample{{"cpu",23},{"cpuT",48},{"mhz",4650},{"gpu",31},{"gpuT",52},{"gpuHz",1850},
+                    {"used",12.3},{"total",32},{"ram",38},{"liquid",31.5},{"radiator",850},{"pump",2100}};
+                foreach(bool light in new[]{false,true}){
+                    cfg.LightTheme=light;cfg.Accent=light?"#FF006A":"#65DDEB";
+                    Draw();await Task.Delay(150);
+                    Assert06(HasWidgets&&flowTile.Buttons.Length==3,"Flow controls");
+                    if(core.HasKraken)foreach(int i in new[]{0,2,1}){
+                        var b=flowTile.Buttons[i];
+                        Assert06(b.IsEnabled,"Flow availability");
+                        b.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+                        Assert06(applied==i,"Flow preset");
+                    }
+                    string key=light?"Light":"Dark";
+                    RefreshTiles(input);Shot("Pulse"+key,pulseTile.Host);Shot("Flow"+key,flowTile.Host);Shot("Settings"+key);
+                }
+                win.Hide();Schedule();var old=core.Current;
+                await Task.Delay(2400);
+                Assert06(!win.IsVisible&&poll.IsEnabled&&old!=core.Current,"tray update");
+                Shot("LivePulse",pulseTile.Host);Shot("LiveFlow",flowTile.Host);
+                if(core.HasKraken){QuickFlow(0);Assert06(applied==0,"hidden main window");}
+                if(Environment.GetEnvironmentVariable("SYNORA_WIDGET_SAMPLE")=="1")await SampleFor("Widgets");
+                cfg.Desktop.Pulse=false;WidgetsChanged();
+                Assert06(flowTile!=null&&pulseTile==null,"Flow only");
+                cfg.Desktop.Flow=false;WidgetsChanged();
+                Assert06(!HasWidgets&&!Active&&!poll.IsEnabled&&Application.Current.Windows.Count==1,"tray idle");
+                Log("Pulse and Flow independent, both themes, background sample and idle shutdown OK");Log("OK");return;
+            }
+            if(DiscoveryTest&&Environment.GetEnvironmentVariable("SYNORA_THEME_UI")=="1"){
+                var checkTime=Stopwatch.StartNew();
+                var snapshot=RgbApps.Snapshot();
+                Assert06(snapshot!=null,"RGB snapshot");
+                Log("RGB snapshot "+checkTime.ElapsedMilliseconds+"ms");
+                win.Width=940;win.Height=710;cfg.Language="ru";
+                ports=new[]{new byte[]{12},new byte[]{4}};
+                foreach(bool light in new[]{false,true}){
+                    string key=light?"Light":"Dark";cfg.LightTheme=light;
+                    cfg.Accent=light?"#FF006A":"#65DDEB";
+                    Navigate(3);await Task.Delay(150);Shot("Settings"+key);
+                    Assert06(scroll.ScrollableHeight>0,"scroll height");
+                    scroll.ScrollToEnd();await Task.Delay(100);Shot("Bottom"+key);
+                    Assert06(scroll.VerticalOffset>0,"scroll");
+                    ShowReport();
+                    for(int i=0;i<3;i++){
+                        if(i==1){boardPage=false;nzPage=false;}
+                        Navigate(i);await Task.Delay(130);Shot(key+i);
+                    }
+                    boardPage=true;Navigate(1);Shot("Board"+key);boardPage=false;nzPage=true;
+                    Navigate(1);Shot("Nzxt"+key);rgbApps=new System.Collections.Generic.List<string>{"cam_helper","OpenRGB"};Draw();await Task.Delay(100);Shot("Notice"+key);
+                    advanced=true;Navigate(2);Shot("Pulse"+key);advanced=false;
+                }
+                cfg.Language="en";win.Width=800;win.Height=600;
+                cfg.Accent="#ffffff";Navigate(3);await Task.Delay(130);Shot("Narrow");
+                var actual=core;
+                try{
+                    foreach(var model in BoardUsb.Models.GroupBy(m=>m.Brand).Select(g=>g.First())){
+                        core=new Core(0,0){UsbRgb=model};
+                        foreach(bool light in new[]{true,false}){
+                            cfg.LightTheme=light;cfg.Language=light?"en":"ru";
+                            Navigate(1);
+                            Assert06(boardPage&&inputA!=null&&ReadColors(),"USB board UI");
+                            await Task.Delay(100);Shot(model.Brand+(light?"Light":"Dark"));
+                        }
+                    }
+                    Log(actual.GpuReport.Split('/')[0]+" editor="+(actual.GpuRgb!=null));
+                    win.Width=940;win.Height=740;
+                    foreach(bool light in new[]{true,false}){
+                        cfg.Language=light?"en":"ru";cfg.Accent=light?"#FF006A":"#65DDEB";cfg.LightTheme=light;
+                        core=new Core(0,0){GpuRgb=GpuLight.Fixture(light?0x1458u:0x1043u)};
+                        Navigate(1);Assert06(gpuPage&&shownGpu==core.GpuRgb,"GPU panel");
+                        await Task.Delay(130);Shot(light?"GpuLight":"GpuDark");
+                        gpuZone=0;Draw();Assert06(gpuZone==0,"GPU zone");
+                    }
+                    core=new Core(0,0);Navigate(1);Assert06(!gpuPage,"absent GPU");
+                }finally{core=actual;}
+                Log("USB board UI in RU/EN OK");
+                Log("Both themes, screens and scrolling OK");Log("OK");return;
+            }
+            if(DiscoveryTest&&Environment.GetEnvironmentVariable("SYNORA_BOARD_UI")=="1"){
+                Assert06(core.MsiRgb&&Report().Contains("MS-7B79"),"real MSI inventory");
+                boardPage=true;nzPage=false;boardMode=3;win.Width=800;win.Height=710;cfg.Language="ru";
+                Navigate(1);await Task.Delay(250);Shot("BoardDuo");
+                Assert06(ReadColors()&&boardA==0xff006a&&boardB==0x00e9ff,"duo inputs");
+                cfg.Language="en";win.Width=1100;
+                for(int m=0;m<4;m++){boardMode=m;Draw();await Task.Delay(75);Assert06(ReadColors(),"board UI");}
+                Shot("BoardEnglish");Log("MSI detected, report + RU/EN board editor OK");
+                Navigate(3);Assert06(inputA==null&&inputB==null,"release editor");await SampleFor("Settings");Hide();await SampleFor("Tray");Log("OK");return;
+            }
+            if(DiscoveryTest&&Environment.GetEnvironmentVariable("SYNORA_DIMM_UI")=="1"){
+                Navigate(3);var real=core;
+                try{
+                    int family=0;
+                    foreach(var part in new[]{"KF432C16BBAK2/32","F4-3200C16D-16GTZR","CMR16GX4M2C3200C16"}){
+                        family++;int count=family==2?4:2;
+                        core=new Core(0,0){CanAccess=true};
+                        core.Memory=MemoryKit.Identify(Enumerable.Repeat(part,count).ToList(),Enumerable.Repeat(26,count).ToList(),true);
+                        cfg.Language=family==2?"ru":"en";
+                        win.Width=family==2?800:980;win.Height=710;
+                        Navigate(1);memoryMask=1;MemoryColor(0x00e9ff);
+                        Assert06(memoryColors[0]==0x00e9ff&&memoryColors[1]==0xff006a,"single DIMM");
+                        Assert06(Report().Contains(core.Memory.Name)&&!Report().Contains(part),"report privacy");
+                        await Task.Delay(150);Shot("Memory"+family);
+                        memoryMask=core.Memory.All;MemoryColor(0);
+                        Assert06(memoryColors.Take(count).All(c=>c==0),"all DIMMs");
+                    }
+                    Log("Synthetic DDR4 panels, masks and report OK");
+                }finally{core=real;}
+                Log("OK");return;
+            }
+            if(DiscoveryTest){
+                Navigate(3);var old=core;var report=Report();
+                if(!report.StartsWith("SYNORA CONTINUUM"))throw new Exception("report");
+                bool handled=false;
+                for(int n=0;n<10;n++)OnHardwareMessage(IntPtr.Zero,0x219,new IntPtr(7),IntPtr.Zero,ref handled);
+                for(int n=0;n<200&&old==core;n++)await Task.Delay(100);
+                if(core==old||pendingDiscovery||settle.IsEnabled||scanning)throw new Exception("refresh");
+                Log("Discovery OK, errors="+core.Errors.Count+", USB models="+Report().Split('\n').Count(l=>l.StartsWith("USB ")));
+                foreach(string language in new[]{"ru","en"}){
+                    cfg.Language=language;Draw();ShowReport();
+                }
+                Log("Report preview RU/EN OK");
+                await SampleFor("Settings");Hide();await SampleFor("Tray");
+                Log("OK");return;
+            }
             if(DdrTest){await Test07();return;}
             if(OfflineTest){await Test06();return;}
             if(Environment.GetEnvironmentVariable("SYNORA_BOARD_TEST")=="1"){
@@ -55,8 +217,8 @@ partial class App {
                 }
                 var invalid=new Cooling();invalid.Fan[3]=0;
                 try{invalid.Validate();throw new Exception("Invalid curve accepted");}catch(InvalidDataException){}
-                var migrated=Settings.First();migrated.Curves[1].Fan[2]=63;migrated.Save("check05.json");
-                if(Settings.Load("check05.json").Curves[1].Fan[2]!=63)throw new Exception("Profiles");
+                var migrated=Settings.First();migrated.Curves[1].Validate();migrated.Curves[1].Fan[2]=51;migrated.Save("check05.json");
+                if(Settings.Load("check05.json").Curves[1].Fan[2]!=51)throw new Exception("Profiles");
                 await Task.Run(()=>access.Open());
                 Navigate(2);advanced=true;Draw();
                 for(int i=0;i<70&&!core.Current.Keys.Any(k=>k.StartsWith("board|"));i++)await Task.Delay(150);
@@ -107,11 +269,3 @@ partial class App {
         finally{exit=true;win.Close();}
     }
 }
-
-
-
-
-
-
-
-

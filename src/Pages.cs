@@ -11,7 +11,7 @@ using System.Text;
 using Microsoft.Win32;
 
 partial class App {
-    TextBlock Live(Func<Sample,string> fn,int size=15,string color=W){
+    TextBlock Live(Func<Sample,string> fn,int size=15,string color=null){
         var b=Text("",size,color,true);
         bindings.Add(s=>{string x=fn(s);if(b.Text!=x)b.Text=x;});return b;
     }
@@ -26,13 +26,13 @@ partial class App {
     string Unique(string id){return string.Join(" / ",core.Devices.Where(d=>d.Type==id).Select(d=>d.Name).Distinct());}
     string Ram(){
         int n=core.Devices.Count(d=>d.Type=="DIMM");
-        return n==0?NA:(core.Kit?"TOUGHRAM DDR4 · ":"")+(core.InstalledBytes>>30)+" GiB · "+n+" DIMM · "+Unique("RAMspeed");
+        return n==0?NA:(core.Kit?"TOUGHRAM DDR4 · ":core.Memory==null?"":core.Memory.Name+" · ")+(core.InstalledBytes>>30)+" GiB · "+n+" DIMM · "+Unique("RAMspeed");
     }
     string Board(){return core.Name("Board");}
     string[] Labels(){return new[]{T("Система","OS"),T("Плата","Board"),T("Чипсет","Chipset"),"CPU","GPU","RAM",T("Накопители","Storage"),T("СЖО","Cooling")};}
     string[] Values(){return new[]{core.Name("OS"),Board(),core.Name("Chipset"),core.Name("CPU"),core.Name("GPU"),Ram(),core.Name("Disk"),core.Name("Cooling")};}
     void Copy(){
-        var s=new StringBuilder("SYNORA CONTINUM   /   "+Environment.MachineName+"\r\n");
+        var s=new StringBuilder("SYNORA CONTINUUM   /   "+Environment.MachineName+"\r\n");
         s.AppendLine(new string('─',46));var vals=Values();var keys=Labels();
         for(int i=0;i<keys.Length;i++)s.AppendLine(keys[i].PadRight(16)+(vals[i]==""?NA:vals[i]));
         foreach(var d in core.Devices.Where(d=>d.Type=="DIMM"))s.AppendLine("  "+d.Name);
@@ -55,7 +55,7 @@ partial class App {
     void Overview(){
         Add(Pair(Text(T("Обзор системы","System overview"),26),Btn(T("Копировать","Copy configuration"),Copy)),Gap(20));
         if(cfg.Sync)SyncPanel();
-        var details=Stack(Text(Environment.MachineName,19,cfg.Accent,true),Gap(10));
+        var details=Stack(Text(Environment.MachineName,19,accentInk,true),Gap(10));
         var keys=Labels();var vals=Values();
         for(int i=0;i<keys.Length;i++)details.Children.Add(Fact(keys[i],Text(vals[i]==""?NA:vals[i],15,W,true)));
         details.Children.Add(Fact(T("В работе","Uptime"),Live(Uptime)));
@@ -82,7 +82,7 @@ partial class App {
     void Pulse(){
         Add(Pair(Text(T("Мониторинг","Monitoring"),26),Switch(T("Расширенный режим","Advanced"),advanced,v=>{advanced=v;Draw();})),Gap(18));
         string load=T("Загрузка","Load"),temp=T("Температура","Temperature"),clock=T("Частота","Clock"),power=T("Мощность","Power"),fan=T("Вентилятор","Fan"),volt=T("Напряжение","Voltage");
-        var cpu=Card("CPU",core.Name("CPU"));if(access.Sensor)cpu.Children.Add(Text("Tctl/Tdie · PawnIO",12,cfg.Accent));Metric(cpu,load,"cpu","%");Metric(cpu,temp,"cpuT","°C");Metric(cpu,clock+" · OS","mhz","MHz");
+        var cpu=Card("CPU",core.Name("CPU"));if(access.Sensor)cpu.Children.Add(Text("Tctl/Tdie · PawnIO",12,accentInk));Metric(cpu,load,"cpu","%");Metric(cpu,temp,"cpuT","°C");Metric(cpu,clock+T(" · оценка"," · estimate"),"mhz","MHz");
         var gpu=Card("GPU",core.Name("GPU"));Metric(gpu,load,"gpu","%");Metric(gpu,temp,"gpuT","°C");Metric(gpu,clock,"gpuHz","MHz");
         var ram=Card("RAM",Ram());Metric(ram,load,"ram","%");Metric(ram,T("Занято","Used"),"used","GiB");Metric(ram,T("Доступно ОС","OS total"),"total","GiB");
         if(advanced){
@@ -94,21 +94,25 @@ partial class App {
             Metric(gpu,power,"gpuW","W");Metric(gpu,fan,"gpuFan","%");Metric(gpu,"VRAM","vram","GiB");Metric(gpu,volt,"gpuV","V");
             Info(ram,"XMP",NA);Info(ram,"SMBIOS",Unique("RAMvolt"));Info(ram,temp,NA);
         }
-        var cooler=Card(T("Охлаждение","Cooling"),core.Name("Cooling"));Metric(cooler,T("Жидкость","Liquid"),"liquid","°C");Metric(cooler,T("Радиатор","Radiator"),"radiator","RPM");Metric(cooler,T("Помпа","Pump"),"pump","RPM");
+        var cooler=Card(T("Охлаждение","Cooling"),core.Name("Cooling"));Metric(cooler,T("Жидкость","Liquid"),"liquid","°C");if(!Catalog.X3(core.Cooler))Metric(cooler,T("Радиатор","Radiator"),"radiator","RPM");Metric(cooler,T("Помпа","Pump"),"pump","RPM");
+        if(Catalog.Modern(core.Cooler)){
+            Metric(cooler,"Pump PWM","pumpDuty","%");
+            if(!Catalog.X3(core.Cooler))Metric(cooler,"Fan PWM","fanDuty","%");
+        }
         var board=Card(T("Плата","Board"),Board());Info(board,T("Чипсет¹","Chipset¹"),core.Name("Chipset"));BoardSummary(board);
         var psu=Card(T("Блок питания","Power supply"),T("Цифровая телеметрия","Digital telemetry"));Info(psu,power,NA);Info(psu,temp,NA);Info(psu,fan,NA);
         var cards=new System.Windows.Controls.Primitives.UniformGrid{Columns=3};
         foreach(var card in new[]{cpu,gpu,ram,cooler,board,psu}){var b=Box(card);b.Margin=new Thickness(5);cards.Children.Add(b);}
         cards.SizeChanged+=delegate{int n=cards.ActualWidth<840?2:3;if(cards.Columns!=n)cards.Columns=n;};
-        Add(cards,Gap(12),Text(T("¹ По модели платы. Частота CPU сообщена Windows для CPU 0. SMBIOS показывает конфигурацию, а не замер напряжения.","¹ From board model. CPU 0 clock reported by Windows. SMBIOS voltage is a firmware setting."),13,M));
+        Add(cards,Gap(12),Text(T("¹ По модели платы. Частота CPU оценена по данным Windows. SMBIOS показывает конфигурацию, а не замер напряжения.","¹ From board model. CPU clock estimated from Windows counters. SMBIOS voltage is a firmware setting."),13,M));
         if(!advanced)return;
         Add(Gap(14));
-        if(core.HasKraken)CoolingPanel();
-        if(core.HasSmart)CasePanel();
+        ExtraSensors();
+        if(core.HasKraken||core.HasSmart)CoolingPanel();
         Add(Text(T("Датчики платы · каналы Super I/O","Board sensors · Super I/O channels"),18),Gap(8),Box(Columns(Live(s=>BoardValues(s,"°C",true),14),Live(s=>BoardValues(s,"RPM",true),14),Live(s=>BoardValues(s,"V",true),14))),Gap(6),Text(T("Номера каналов взяты из LibreHardwareMonitor. VIN требует сверки с BIOS. Знак ? отмечает температуру ниже 10 °C.","Channel numbers from LibreHardwareMonitor. Verify VIN against BIOS. ? marks values below 10 °C."),13,M));
         Add(Gap(20),Text(T("Источники и устройства","Sources and devices"),19),Line());
         foreach(var d in core.Devices.Where(x=>new[]{"USB","Controller","Sensors","DIMM","Disk","Cooling"}.Contains(x.Type)))Add(Fact(d.Type,Text(d.Name+"  ·  "+d.Features,14)));
-        foreach(string err in core.Errors)Add(Text(err,13,"#E6B568"));
+        foreach(string err in core.Errors)Add(Text(err,13,Warn));
         Add(Live(s=>string.Join("\n",s.Where(x=>x.Key.StartsWith("wmi|")).Select(x=>x.Key.Substring(4).Replace("|","  ·  ")+"   "+x.Value.ToString("0.##"))),13));
     }
     int[] draft;
@@ -117,14 +121,32 @@ partial class App {
     static string Hex(int v){return "#"+(v&0xffffff).ToString("X6");}
     void Lighting(){
         Add(Pair(Text(T("Подсветка","Lighting"),26),Text(T("Только внутри корпуса","Internal hardware only"),14,M)),Gap(18));
-        if(core.HasKraken||core.HasSmart){
-            var nz=Btn("NZXT",()=>{nzPage=true;Draw();},nzPage);
-            var ram=Btn("DDR",()=>{nzPage=false;Draw();},!nzPage);
-            ram.IsEnabled=core.Kit;
-            Add(Row(nz,Gap(8),ram),Gap(16));
-            if(nzPage||!core.Kit){NzxtPage();return;}
+        bool hasNz=core.PumpRgb||core.HubRgb,hasRam=core.Kit||core.Memory!=null;
+        bool gpu=core.GpuRgb!=null;
+        if(!gpu)gpuPage=false;
+        if(gpu&&!hasNz&&!hasRam&&!core.BoardRgb)gpuPage=true;
+        if(gpu||hasNz||core.Kit||core.BoardRgb||(core.Memory!=null&&core.Memory.Enabled))RgbNotice(hasNz);
+        if(!core.BoardRgb)boardPage=false;
+        if(!gpuPage&&!hasNz&&!hasRam&&core.BoardRgb)boardPage=true;
+        if(gpuPage){nzPage=false;boardPage=false;}
+        else if(!hasNz)nzPage=false;
+        else if(!hasRam&&!boardPage)nzPage=true;
+        if(gpu||hasNz||core.BoardRgb){
+            var choices=Row();
+            if(hasNz)choices.Children.Add(Btn("NZXT",()=>{gpuPage=false;nzPage=true;boardPage=false;Draw();},nzPage&&!boardPage));
+            if(hasRam)choices.Children.Add(Btn("DDR",()=>{gpuPage=false;nzPage=false;boardPage=false;Draw();},!gpuPage&&!nzPage&&!boardPage));
+            if(core.BoardRgb)choices.Children.Add(Btn(core.UsbRgb==null?T("Плата MSI","MSI board"):core.UsbRgb.Brand,()=>{gpuPage=false;nzPage=false;boardPage=true;Draw();},boardPage));
+            if(gpu)choices.Children.Add(Btn("GPU",()=>{gpuPage=true;Draw();},gpuPage));
+            foreach(FrameworkElement e in choices.Children)e.Margin=new Thickness(0,0,8,0);
+            Add(choices,Gap(16));
+            if(gpuPage){GpuPanel();return;}
+            if(boardPage){BoardPanel();return;}
+            if(nzPage){NzxtPage();return;}
         }
-        if(!core.Kit){Add(Box(Text(T("Совместимый комплект памяти не обнаружен","No supported memory kit detected"))));}
+        if(core.Memory!=null){MemoryPanel(core.Memory);return;}
+        if(!core.Kit){
+            Add(Box(Text(T("Нет доступных зон RGB. Подробности в Настройки → Hardware Report.","No available RGB zones. See Settings → Hardware Report."))));
+        }
         else {
             var top=Btn((expanded?"⌃    ":"⌄    ")+Ram(),()=>{expanded=!expanded;Draw();});
             top.HorizontalContentAlignment=HorizontalAlignment.Left;
@@ -190,48 +212,34 @@ partial class App {
     void Preferences(){
         Add(Text(T("Настройки","Settings"),26),Gap(18));
         Setting(T("Язык","Language"),Select(new[]{"Русский","English"},cfg.Language=="ru"?0:1,i=>{cfg.Language=i==0?"ru":"en";tray.ContextMenu.MenuItems[1].Text=T("Выход","Exit");Save();Draw();}));
-        var pick=Btn(cfg.Accent,()=>Pick(cfg.Accent,c=>{
-            var col=(Color)ColorConverter.ConvertFromString(c);
-            if(col.R*.3+col.G*.59+col.B*.11<118){Notify(T("Выбери более светлый акцент","Choose a lighter accent"));return;}
-            cfg.Accent=c;Save();Draw();
-        }),true);
-        Setting(T("Акцент интерфейса","Interface accent"),pick);
+        AppearanceSettings();
+        Add(Line());WidgetSettings();
+        Add(Line());
         int[] rates={1,2,5,10};
-        Setting(T("Интервал опроса","Poll interval"),Select(rates.Select(i=>i+T(" с"," s")).ToArray(),Array.IndexOf(rates,cfg.Interval),i=>{cfg.Interval=rates[i];Save();Schedule();}));
+        Setting(T("Интервал опроса","Poll interval"),Select(rates.Select(i=>i+T(" с"," s")).ToArray(),Array.IndexOf(rates,cfg.Interval),i=>{cfg.Interval=rates[i];Save();Widgets();Schedule();}));
         Setting(T("Общие профили на вкладке Overview","Combined profiles in Overview"),Switch("Sync",cfg.Sync,v=>{cfg.Sync=v;Save();Draw();}));
         bool start=false,nord=false;
         try{start=Settings.Ours();nord=Settings.Enabled("NordRAM");}catch{Notify(T("Автозагрузка недоступна","Startup unavailable"));}
         Setting(T("Запрашивать доступ при запуске","Request access on launch"),Switch("CPU + Board + DDR · UAC",!cfg.SkipAccess,v=>{cfg.SkipAccess=!v;Save();}));
         Setting(T("Запуск вместе с Windows","Launch at sign-in"),Switch("Windows",start,v=>{try{Settings.Start(v);}finally{Draw();}}));
-        if(!start&&Settings.Enabled("SynoraContinum"))Add(Text(T("Автозапуск указывает на другую версию. Включение заменит её в автозагрузке.","Another version starts at sign-in. Enabling this version replaces it."),13,"#E6B568"),Gap(8));
+        if(!start&&(Settings.Enabled("SynoraContinuum")||Settings.Enabled("SynoraContinum")))Add(Text(T("Автозапуск указывает на другую версию. Включение заменит её в автозагрузке.","Another version starts at sign-in. Enabling this version replaces it."),13,Warn),Gap(8));
         NzxtRestoreSetting(start);
         var opts=new[]{T("Не применять","Do not apply")}.Concat(cfg.Profiles.Keys).ToArray();
         var restore=Select(opts,Math.Max(0,Array.IndexOf(opts,cfg.Restore)),i=>{cfg.Restore=i==0?"":opts[i];Save();Draw();});
         restore.IsEnabled=start&&!nord&&core!=null&&core.Kit;
         Setting(T("DDR при входе · UAC","DDR at sign-in · UAC"),restore);
-        if(nord)Add(Text(T("Активна автозагрузка Nord RAM. Для восстановления из SYNORA сначала отключи её в Nord RAM.","Nord RAM starts at sign-in. Disable that option in Nord RAM before restoring from SYNORA."),13,"#E6B568"),Gap(12));
-        if(cfg.Restore!="")Add(Text(T("После восстановления приложение закроется, если трей отключён.","After restoring, the app exits unless the tray is enabled."),13,M),Gap(10));
+        if(cfg.Restore!=""&&!HasWidgets)Add(Text(T("После восстановления приложение закроется, если трей отключён.","After restoring, the app exits unless the tray is enabled."),13,M),Gap(10));
         Setting(T("Сворачивать в трей","Minimize to tray"),Switch(T("В трей","Tray"),cfg.Tray,v=>{cfg.Tray=v;Save();}));
         Setting(T("При закрытии окна","When closing"),Select(new[]{T("Завершить","Exit"),T("Скрыть в трей","Hide in tray")},cfg.CloseTray?1:0,i=>{cfg.CloseTray=i==1;Save();}));
-        Add(Line(),Row(Btn(T("Найти устройства","Rescan devices"),Rescan),Gap(8),Btn(T("Экспорт","Export"),()=>{
+        Add(Line(),Pair(Text(T("Оборудование","Hardware"),15),Row(Btn(T("Найти устройства","Rescan devices"),Rescan),Gap(8),Btn("Hardware Report",ShowReport))),Gap(12));
+        Add(Row(Btn(T("Экспорт","Export"),()=>{
             var d=new SaveFileDialog{FileName="Synora.json",Filter="JSON|*.json"};if(d.ShowDialog(win)==true)cfg.Save(d.FileName);
         }),Gap(8),Btn(T("Импорт","Import"),()=>{
             var d=new OpenFileDialog{Filter="JSON|*.json"};
             if(d.ShowDialog(win)!=true)return;
             var next=Settings.Load(d.FileName);
             if(MessageBox.Show(T("Заменить настройки и профили? Восстановление при входе потребуется включить заново.","Replace settings and profiles? Sign-in restore will be reset."),"SYNORA",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;
-            next.Restore="";next.NzxtRestore="";next.NzxtLast=cfg.NzxtLast;next.SkipAccess=cfg.SkipAccess;next.Last=cfg.Last;next.Save();cfg=next;syncName="";drafts=null;caseDraft=null;pixelZone=-1;dots.Clear();profile="";draft=(int[])cfg.Last.Clone();SelectDdr(AllDdr);Schedule();
-        }),Gap(8),Btn(T("Выход","Exit"),()=>{exit=true;win.Close();})),Gap(18),Text("SYNORA CONTINUM   /   0.8.0   ·   Windows x64",14,M,true));
+            next.Restore="";next.NzxtRestore="";next.NzxtLast=cfg.NzxtLast;next.SkipAccess=cfg.SkipAccess;next.Last=cfg.Last;next.Save();cfg=next;applied=-1;gpuProfile="";boardProfile="";memoryName="";syncName="";drafts=null;caseDraft=null;pixelZone=-1;dots.Clear();profile="";draft=(int[])cfg.Last.Clone();SelectDdr(AllDdr);Schedule();
+        }),Gap(8),Btn(T("Выход","Exit"),()=>{exit=true;win.Close();})),Gap(18),Text("SYNORA CONTINUUM   /   0.9.9   ·   Windows x64",14,M,true));
     }
 }
-
-
-
-
-
-
-
-
-
-
-

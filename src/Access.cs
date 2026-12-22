@@ -7,7 +7,7 @@ using System.ComponentModel;
 
 partial class App {
     async void Access(bool enable,bool auto){
-        if(busy||bench){accessButton.IsChecked=access.Connected;return;}
+        if(busy||bench||scanning){accessButton.IsChecked=access.Connected;return;}
         busy=true;win.IsEnabled=false;
         bool end=false,hide=false;
         try{
@@ -24,9 +24,9 @@ partial class App {
                 int result=await Task.Run(()=>access.Command(cfg.Profiles[cfg.Restore],15));
                 if(result!=0){Notify(T("Профиль не применён · код ","Restore failed · code ")+result);return;}
                 cfg.Last=(int[])cfg.Profiles[cfg.Restore].Clone();draft=(int[])cfg.Last.Clone();profile=cfg.Restore;
-                Save();end=!cfg.Tray;
+                Save();end=!cfg.Tray&&!HasWidgets;
             }
-            hide=auto&&cfg.Tray;
+            hide=auto&&(cfg.Tray||HasWidgets);
         }catch(Win32Exception e){
             Notify(e.NativeErrorCode==1223?T("Отмена · обычный мониторинг","Cancelled · standard monitoring"):e.Message);
         }catch(Exception e){Notify(e.Message);}
@@ -58,6 +58,3 @@ partial class App {
         }
     }
 }
-
-
-

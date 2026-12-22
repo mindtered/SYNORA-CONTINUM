@@ -13,8 +13,8 @@ using System.Threading.Tasks;
 using System.Reflection;
 using System.Windows.Markup;
 using Forms=System.Windows.Forms;
-[assembly:AssemblyVersion("0.8.0.0")]
-[assembly:AssemblyProduct("SYNORA CONTINUM")]
+[assembly:AssemblyVersion("0.9.9.0")]
+[assembly:AssemblyProduct("SYNORA CONTINUUM")]
 
 partial class App {
     Settings cfg;
@@ -33,16 +33,21 @@ partial class App {
     List<Action<Sample>> bindings=new List<Action<Sample>>();
     static Brush B(string hex){var b=(Brush)new BrushConverter().ConvertFromString(hex);b.Freeze();return b;}
     Brush accent;
-    const string P="#101318",F="#191F27",M="#A2ADBA",W="#E6E9ED",D="#252B33",Bg="#090B0E";
+    string P{get{return cfg.LightTheme?"#FFFFFF":"#101318";}}
+    string M{get{return cfg.LightTheme?"#536172":"#A2ADBA";}}
+    string W{get{return cfg.LightTheme?"#17212D":"#E6E9ED";}}
+    string D{get{return cfg.LightTheme?"#D6DEE7":"#252B33";}}
+    string Bg{get{return cfg.LightTheme?"#F4F6F9":"#090B0E";}}
+    string Warn{get{return cfg.LightTheme?"#914B06":"#E6B568";}}
     string T(string ru,string en){return cfg.Language=="ru"?ru:en;}
     string NA{get{return T("Нет данных","Unavailable");}}
     string[] Tabs{get{return new[]{"Overview","RGB","Pulse",T("Настройки","Settings")};}}
-    static TextBlock Text(string text,double size=14,string c=W,bool mono=false){
-        return new TextBlock{Text=text,FontSize=size,Foreground=B(c),FontFamily=new FontFamily(mono?"Consolas":"Segoe UI"),TextWrapping=TextWrapping.Wrap,VerticalAlignment=VerticalAlignment.Center};
+    TextBlock Text(string text,double size=14,string c=null,bool mono=false){
+        return new TextBlock{Text=text,FontSize=size,Foreground=B(c??W),FontFamily=new FontFamily(mono?"Consolas":"Segoe UI"),TextWrapping=TextWrapping.Wrap,VerticalAlignment=VerticalAlignment.Center};
     }
     static StackPanel Stack(params UIElement[] items){var s=new StackPanel();foreach(var x in items)s.Children.Add(x);return s;}
     static StackPanel Row(params UIElement[] items){var s=Stack(items);s.Orientation=Orientation.Horizontal;return s;}
-    static Border Box(UIElement child,string color=P,double pad=16){return new Border{Child=child,Padding=new Thickness(pad),Background=B(color),CornerRadius=new CornerRadius(5)};}
+    Border Box(UIElement child,string color=null,double pad=16){return new Border{Child=child,Padding=new Thickness(pad),Background=B(color??P),CornerRadius=new CornerRadius(5)};}
     static Border Gap(double h=16){return new Border{Height=h,Width=h};}
     static DockPanel Pair(UIElement left,UIElement right){
         var d=new DockPanel();DockPanel.SetDock(right,Dock.Right);d.Children.Add(right);d.Children.Add(left);return d;
@@ -57,12 +62,12 @@ partial class App {
             Grid.SetColumn(b,i);grid.Children.Add(b);
         }return grid;
     }
-    static Border Line(){return new Border{Height=1,Background=B(D),Margin=new Thickness(0,12,0,12)};}
+    Border Line(){return new Border{Height=1,Background=B(D),Margin=new Thickness(0,12,0,12)};}
     void Add(params UIElement[] items){foreach(var x in items)body.Children.Add(x);}
     void Guard(Action fn){try{fn();}catch(Exception e){Notify(e.Message);}}
     Button Btn(string name,Action fn,bool primary=false){
         var b=new Button{Content=name,HorizontalContentAlignment=HorizontalAlignment.Center};
-        if(primary){b.Background=accent;b.Foreground=B(Bg);b.FontWeight=FontWeights.SemiBold;}
+        if(primary){b.Background=accent;b.Foreground=B(onAccent);b.FontWeight=FontWeights.SemiBold;}
         b.Click+=delegate{Guard(fn);};return b;
     }
     CheckBox Switch(string label,bool value,Action<bool> fn){
@@ -77,9 +82,10 @@ partial class App {
         status.Text=msg;status.ToolTip=msg;message.Stop();message.Start();
     }
     void Save(){if(!bench)cfg.Save();}
-    void Navigate(int n){page=n;scroll.ScrollToTop();Draw();Schedule();}
+    void Navigate(int n){if(n==1)rgbApps=RgbApps.Snapshot();page=n;scroll.ScrollToTop();Draw();Schedule();}
     void Draw(){
-        accent=B(cfg.Accent);win.Resources["Accent"]=accent;
+        ApplyAppearance();Widgets();
+        inputA=inputB=null;
         menu.Children.Clear();body.Children.Clear();bindings.Clear();
         head.Text=Tabs[page];
         accessButton.Content=T("Доступ к железу","Hardware access");
@@ -90,9 +96,9 @@ partial class App {
         menu.Children.Add(Gap(20));
         for(int i=0;i<4;i++){
             int j=i;var b=Btn("",()=>Navigate(j));b.ToolTip=Tabs[i];
-            b.Background=B(i==page?"#1D2730":P);
+            b.Background=B(i==page?selectedPanel:P);
             var icon=new System.Windows.Shapes.Path{Data=Geometry.Parse(paths[i]),Stroke=i==page?accent:B(M),StrokeThickness=1.5,Width=22,Height=22};
-            var row=Row(icon);if(!cfg.Collapsed)row.Children.Add(Row(Gap(12),Text(Tabs[i],15,i==page?cfg.Accent:M)));
+            var row=Row(icon);if(!cfg.Collapsed)row.Children.Add(Row(Gap(12),Text(Tabs[i],15,i==page?accentInk:M)));
             b.Content=row;b.HorizontalContentAlignment=HorizontalAlignment.Left;b.Margin=new Thickness(6,3,6,3);menu.Children.Add(b);
         }
         var toggle=Btn(cfg.Collapsed?"»":"«   "+T("Свернуть","Collapse"),()=>{cfg.Collapsed=!cfg.Collapsed;Draw();Save();});
@@ -101,8 +107,9 @@ partial class App {
         if(page==0)Overview();if(page==1)Lighting();if(page==2)Pulse();if(page==3)Preferences();
         if(core!=null)Update(core.Current);
     }
-    void Update(Sample s){foreach(var fn in bindings)fn(s);}
-    bool Active{get{return guard!=null||win.IsVisible&&win.WindowState!=WindowState.Minimized&&(page==0||page==2);}}
+    bool LivePage{get{return win.IsVisible&&win.WindowState!=WindowState.Minimized&&(page==0||page==2);}}
+    void Update(Sample s){RefreshTiles(s);if(win.IsVisible&&win.WindowState!=WindowState.Minimized)foreach(var fn in bindings)fn(s);}
+    bool Active{get{return Controlling||LivePage||pulseTile!=null||flowTile!=null&&core!=null&&core.HasKraken;}}
     async void Tick(){
         if(closed||core==null||reading||scanning||!Active)return;
         reading=true;
@@ -110,24 +117,33 @@ partial class App {
             var c=core;var s=await Task.Run(()=>{var sample=c.Read();access.Read(sample);return sample;});
             if(!closed&&core==c&&Active){
                 if(!access.Connected)foreach(string key in s.Keys.Where(k=>k.StartsWith("board|")).ToArray())s.Remove(key);
-                FeedFans(s);
-                if(page==2&&advanced&&core.HasSmart&&!fanScan&&fanData!=null&&(DateTime.UtcNow-lastFan).TotalSeconds>1.5)ReadFans(false);
+                FeedFans(s);FeedKraken(s);
+                if(LivePage&&page==2&&advanced&&core.HasSmart&&!fanScan&&fanData!=null&&(DateTime.UtcNow-lastFan).TotalSeconds>1.5)ReadFans(false);
                 history.Add(s);if(history.Count>60)history.RemoveAt(0);c.Publish(s);
             }
         }finally{reading=false;}
     }
     void Schedule(){
-        poll.Stop();poll.Interval=TimeSpan.FromSeconds(guard!=null?1:cfg.Interval);
+        if(pulseTile!=null)pulseTile.State.Text=(Controlling?1:cfg.Interval)+"s";
+        poll.Stop();poll.Interval=TimeSpan.FromSeconds(Controlling?1:cfg.Interval);
         if(Active&&!closed){poll.Start();Tick();}
     }
     async void Rescan(){
-        if(scanning||busy||guard!=null)return;
+        if(closed||scanning)return;
+        if(busy||guard!=null||looking||fanScan||chipWriting){
+            QueueDiscovery();
+            Notify(T("Поиск отложен до завершения управления или операции","Scan queued until control or current operation ends"));
+            return;
+        }
+        pendingDiscovery=false;settle.Stop();
         scanning=true;Notify(T("Определяю оборудование…","Detecting hardware…"));
         try{
-            while(reading)await Task.Delay(50);
+            while(reading||fanScan||looking)await Task.Delay(50);
+            if(closed)return;
             var next=await Task.Run(()=>new Core());
             if(closed){next.Dispose();return;}
             if(core!=null)core.Dispose();
+            chipRule=null;applied=-1;widgetError="";
             knownColors=0;pixelZone=-1;dots.Clear();fanData=null;caseInfo="";ports=null;portError=null;core=next;history.Clear();core.Updated+=Update;verified=false;
             Draw();Notify(core.Errors.Count==0?T("Конфигурация обновлена","Hardware detected"):string.Join(" · ",core.Errors));
         }catch(Exception e){Notify(e.Message);}
@@ -140,7 +156,7 @@ partial class App {
         nzDraft=cfg.NzxtLast.Copy();
         draft=(int[])cfg.Last.Clone();
         profile=cfg.Profiles.Where(p=>p.Value.SequenceEqual(draft)).Select(p=>p.Key).FirstOrDefault()??"";
-        win=new Window{Title="SYNORA CONTINUM  0.8.0",Background=B(Bg),Foreground=B(W),FontFamily=new FontFamily("Segoe UI"),FontSize=14,
+        win=new Window{Title="SYNORA CONTINUUM  0.9.9",Background=B(Bg),Foreground=B(W),FontFamily=new FontFamily("Segoe UI"),FontSize=14,
             Width=Math.Min(1180,SystemParameters.WorkArea.Width),Height=Math.Min(810,SystemParameters.WorkArea.Height),
             MinWidth=800,MinHeight=480,WindowStartupLocation=WindowStartupLocation.CenterScreen,UseLayoutRounding=true};
         using(var s=Assembly.GetExecutingAssembly().GetManifestResourceStream("Theme.xaml"))win.Resources=(ResourceDictionary)XamlReader.Load(s);
@@ -150,29 +166,32 @@ partial class App {
         logo.SetResourceReference(System.Windows.Shapes.Path.FillProperty,"Accent");
         accessButton=Switch(T("Доступ к железу","Hardware access"),false,v=>Access(v,false));
         accessButton.ToolTip=T("CPU, плата и DDR до полного выхода · UAC","CPU, board and DDR until exit · UAC");
-        var top=Box(Pair(Row(logo,Gap(14),Text("SYNORA",17),Gap(8),Text("CONTINUM",15,M,true),Gap(28),head),Row(accessButton,Gap(20),Text("LOCAL   /   0.8.0",13,M,true))),P,16);
+        var top=Box(Pair(Row(logo,Gap(14),HeaderText("SYNORA",17,false),Gap(8),HeaderText("CONTINUUM",15,true),Gap(28),head),Row(accessButton,Gap(20),HeaderText("LOCAL   /   0.9.9",13,true))),P,16);
+        top.SetResourceReference(Border.BackgroundProperty,"Panel");
+        head.SetResourceReference(TextBlock.ForegroundProperty,"Muted");
         DockPanel.SetDock(top,Dock.Top);root.Children.Add(top);
         status=Text("",13,M);status.Margin=new Thickness(18,6,18,6);status.TextTrimming=TextTrimming.CharacterEllipsis;status.TextWrapping=TextWrapping.NoWrap;status.Height=20;
         DockPanel.SetDock(status,Dock.Bottom);root.Children.Add(status);
         menu=Stack();menu.Background=B(P);DockPanel.SetDock(menu,Dock.Left);root.Children.Add(menu);
         body=Stack();body.Margin=new Thickness(26,22,26,18);
         scroll=new ScrollViewer{Content=body,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};root.Children.Add(scroll);
-        tray=new Forms.NotifyIcon{Icon=System.Drawing.Icon.ExtractAssociatedIcon(Rgb.Exe),Text="SYNORA CONTINUM"};
+        tray=new Forms.NotifyIcon{Icon=System.Drawing.Icon.ExtractAssociatedIcon(Rgb.Exe),Text="SYNORA CONTINUUM"};
         tray.DoubleClick+=delegate{Show();};
-        tray.ContextMenu=new Forms.ContextMenu(new[]{new Forms.MenuItem("SYNORA CONTINUM",delegate{Show();}),new Forms.MenuItem(T("Выход","Exit"),delegate{exit=true;win.Close();})});
+        tray.ContextMenu=new Forms.ContextMenu(new[]{new Forms.MenuItem("SYNORA CONTINUUM",delegate{Show();}),new Forms.MenuItem(T("Выход","Exit"),delegate{exit=true;win.Close();})});
         message.Interval=TimeSpan.FromSeconds(7);message.Tick+=delegate{status.Text="";status.ToolTip=null;message.Stop();};
         poll.Tick+=delegate{Tick();};
         win.StateChanged+=delegate{if(win.WindowState==WindowState.Minimized&&cfg.Tray&&!bench)Hide();else Schedule();};
         win.Closing+=(o,e)=>{if(busy){e.Cancel=true;return;}if(cfg.CloseTray&&!exit&&!bench){e.Cancel=true;Hide();}};
-        win.Closed+=delegate{closed=true;StopFans();access.Dispose();tray.Dispose();poll.Stop();if(!reading&&core!=null)core.Dispose();};
+        win.SourceInitialized+=delegate{WatchHardware();};
+        win.Closed+=delegate{closed=true;Drop(ref pulseTile);Drop(ref flowTile);settle.Stop();StopFans();access.Dispose();tray.Dispose();poll.Stop();if(!reading&&core!=null)core.Dispose();};
         win.ContentRendered+=delegate{if(startup.IsRunning){startup.Stop();fullStartup=(long)(DateTime.Now-Process.GetCurrentProcess().StartTime).TotalMilliseconds;Rescan();if(bench)Measure();else BeginSession(auto);}};
-        if(OfflineTest||DdrTest){win.ShowActivated=false;win.ShowInTaskbar=false;win.WindowStartupLocation=WindowStartupLocation.Manual;win.Left=-20000;win.Top=-20000;}
-        Draw();win.Show();
+        if(OfflineTest||DdrTest||DiscoveryTest){win.ShowActivated=false;win.ShowInTaskbar=false;win.WindowStartupLocation=WindowStartupLocation.Manual;win.Left=-20000;win.Top=-20000;}
+        Application.Current.MainWindow=win;Draw();win.Show();
 
     }
     [STAThread] static int Main(string[] args){
         try{
-            if(args.Length==3&&(args[0]=="--case-worker"||args[0]=="--case-dry")){try{return FanGuard.Run(int.Parse(args[1]),int.Parse(args[2]),args[0]=="--case-dry");}catch{return 8;}}
+            if((args.Length==4&&args[0]=="--case-worker")||(args.Length==3&&args[0]=="--case-dry")){try{return FanGuard.Run(int.Parse(args[1]),int.Parse(args[2]),args[0]=="--case-dry",args.Length==4?int.Parse(args[3]):Nzxt.Smart);}catch{return 8;}}
             if(args.Length==3&&args[0]=="--hardware")return AccessSession.Serve(args[1],int.Parse(args[2]));
             if(args.Length==1&&args[0]=="--check-session")return SessionTest();
             if(args.Length==1&&args[0]=="--verify")return Rgb.Execute(null,15);
@@ -187,25 +206,9 @@ partial class App {
         }catch(Exception e){
             if(args.Contains("--bench"))File.WriteAllText("bench-error.txt",e.ToString());
             else if(args.Contains("--hardware")||args.Contains("--apply")||args.Contains("--verify"))return 42;
-            else MessageBox.Show(e.Message,"SYNORA CONTINUM");
+            else MessageBox.Show(e.Message,"SYNORA CONTINUUM");
             return 43;
         }
     }
     static bool created;
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-

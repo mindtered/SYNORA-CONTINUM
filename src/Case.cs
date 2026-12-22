@@ -10,23 +10,27 @@ using System.Windows.Controls;
 public sealed class CaseCurve {
     public int Source=2;
     public int[] Points;
-    public static readonly int[] Temps={30,45,60,70,80};
+    static readonly int[] cpuTemps={35,45,60,70,80},gpuTemps={40,50,60,70,80};
+    internal int[] Temps{get{return Points.Length==12?Cooling.Chip:Source==1?gpuTemps:cpuTemps;}}
+    internal static CaseCurve Shared(CaseCurve[] group){
+        foreach(var c in group)c.Validate();
+        var rule=new CaseCurve{Source=group.All(c=>c.Source==group[0].Source)?group[0].Source:2,
+            Points=Cooling.Chip.Select(t=>group.Max(c=>Cooling.Interpolate(c.Temps,c.Points,t))).ToArray()};
+        rule.Validate();return rule;
+    }
     public static CaseCurve[] Defaults(){
         return Enumerable.Range(0,9).Select(i=>new CaseCurve{Points=i<3?new[]{40,45,55,75,100}:i<6?new[]{45,55,65,85,100}:new[]{55,65,80,95,100}}).ToArray();
     }
     public CaseCurve Copy(){return new CaseCurve{Points=(int[])Points.Clone(),Source=Source};}
     public void Validate(){
-        if(Source<0||Source>2||Points==null||Points.Length!=5||Points[0]<40||Points[4]!=100||Points[3]<70||
+        if(Source<0||Source>2||Points==null||(Points.Length!=5&&Points.Length!=12)||Points[0]<40||
+            Points.Last()!=100||Points[Points.Length==5?3:8]<70||(Points.Length==12&&Points[10]!=100)||
             !Points.SequenceEqual(Points.OrderBy(x=>x)))throw new InvalidDataException("Smart PWM");
     }
     internal int Target(Sample s){
         Validate();
-        double cpu=s.Get("cpuT")??-1,gpu=s.Get("gpuT")??-1;
-        if((Source!=1&&!(cpu>=5&&cpu<=125))||(Source!=0&&!(gpu>=5&&gpu<=125)))return -1;
-        double t=Source==0?cpu:Source==1?gpu:Math.Max(cpu,gpu);
-        if(t<=30)return Points[0];
-        for(int i=1;i<5;i++)if(t<=Temps[i])return Points[i-1]+(int)Math.Ceiling((Points[i]-Points[i-1])*(t-Temps[i-1])/(Temps[i]-Temps[i-1]));
-        return 100;
+        double t=Cooling.Sensor(s,Source);
+        return t<0?-1:Cooling.Interpolate(Temps,Points,t);
     }
 }
 static class FanGuard {
@@ -38,7 +42,8 @@ static class FanGuard {
         return a;
     }
     internal static bool Ready(byte[] f,int i){return f[16+i]==2&&Nzxt.Rpm(f,i)>=150;}
-    internal static int Run(int mask,int pid,bool simulate){
+    internal static int Run(int mask,int pid,bool simulate,int controller){
+        if(!Catalog.Hub(controller))return 2;
         if(mask<1||mask>7||!Console.IsInputRedirected)return 2;
         using(var owner=Process.GetProcessById(pid))
         using(var gate=new Mutex(false,@"Local\Synora.Smart06")){
@@ -46,7 +51,7 @@ static class FanGuard {
                 !string.Equals(owner.MainModule.FileName,Rgb.Exe,StringComparison.OrdinalIgnoreCase)||!gate.WaitOne(0))return 3;
             try{
                 if(Nzxt.Conflict()!=null)return 4;
-                using(var device=simulate?null:new Nzxt(Nzxt.Smart,true)){
+                using(var device=simulate?null:new Nzxt(controller,true)){
                     int touched=0;int[] last=new int[3];
                     var input=Console.In;
                     try{
@@ -83,19 +88,19 @@ static class FanGuard {
 }
 partial class App {
     Process guard;
-    int fanMask=7,activeMask,casePreset=1;
+    int fanMask=7,activeMask;
     CaseCurve[] activeRules,caseDraft;
     byte[] fanData;
     string caseInfo="";
     bool fanScan;
     DateTime lastFan;
     async void ReadFans(bool start){
-        if(fanScan||closed||core==null||!core.HasSmart)return;
+        if(scanning||fanScan||closed||core==null||!core.HasSmart)return;
         fanScan=true;await Task.Yield();
         try{
             var data=await Task.Run(()=>{
                 Cooling.Check();
-                using(var d=new Nzxt(Nzxt.Smart,true))return d.Fans(start);
+                using(var d=new Nzxt(core.Controller,true))return d.Fans(start);
             });
             if(start&&guard==null)caseInfo="";fanData=data;lastFan=DateTime.UtcNow;
         }catch(Exception e){fanData=null;caseInfo=e.GetBaseException().Message;}
@@ -104,14 +109,15 @@ partial class App {
     void StopFans(){
         var p=guard;guard=null;
         if(p==null)return;
+        applied=-1;
         try{p.StandardInput.Close();}catch{}p.Dispose();
         caseInfo=T("Управление остановлено. Запрошено 100%. Проверь RPM.","Control stopped. Requested 100%. Check RPM.");
-        if(!closed)Schedule();
+        if(!closed){Schedule();if(pendingDiscovery)QueueDiscovery();}
     }
     void FeedFans(Sample s){
         if(guard==null)return;
         try{
-            if(guard.HasExited)throw new IOException("Smart Device V2 · "+guard.ExitCode);
+            if(guard.HasExited)throw new IOException(Catalog.Name(core.Controller)+" · "+guard.ExitCode);
             int[] targets=new int[3];
             for(int i=0;i<3;i++)if((activeMask&(1<<i))!=0){
                 targets[i]=activeRules[i].Target(s);
@@ -119,23 +125,12 @@ partial class App {
             }
             guard.StandardInput.WriteLine(DateTime.UtcNow.Ticks+"|"+string.Join(",",targets));guard.StandardInput.Flush();
         }catch(Exception e){
-            StopFans();caseInfo=e.Message+" · "+caseInfo;Notify(caseInfo);if(page==2)Draw();
+            StopFans();widgetError=e.Message;FlowState();caseInfo=e.Message+" · "+caseInfo;Notify(caseInfo);if(page==2)Draw();
         }
-    }
-    void StartFans(){
-        if(bench||busy||guard!=null||fanMask==0)return;
-        Cooling.Check();
-        if(fanData==null||(DateTime.UtcNow-lastFan).TotalSeconds>8){ReadFans(true);Notify(T("Дождись RPM и повтори","Wait for RPM and retry"));return;}
-        var rules=caseDraft.Skip(casePreset*3).Take(3).Select(c=>c.Copy()).ToArray();
-        for(int i=0;i<3;i++)if((fanMask&(1<<i))!=0&&(!FanGuard.Ready(fanData,i)||rules[i].Target(core.Current)<0)){
-            Notify("Fan "+(i+1)+" · "+T("проверь PWM, обороты и источник температуры","check PWM, RPM and temperature source"));return;
-        }
-        if(MessageBox.Show(T("Запустить программные кривые? Оставь SYNORA в трее. При выходе или потере данных выбранные каналы получат команду 100%.","Start software curves? Keep SYNORA in the tray. On exit or lost data selected channels will request 100%."),presets[casePreset],MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
-        LaunchGuard(fanMask,rules,presets[casePreset]);
     }
     void LaunchGuard(int channels,CaseCurve[] rules,string label){
         activeMask=channels;activeRules=rules;
-        guard=Process.Start(new ProcessStartInfo(Rgb.Exe,"--case-worker "+activeMask+" "+Process.GetCurrentProcess().Id){UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true});
+        guard=Process.Start(new ProcessStartInfo(Rgb.Exe,"--case-worker "+activeMask+" "+Process.GetCurrentProcess().Id+" "+core.Controller){UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true});
         caseInfo=label+" · "+string.Join(" + ",Enumerable.Range(0,3).Where(i=>(activeMask&(1<<i))!=0).Select(i=>"Fan "+(i+1)));
         Schedule();Draw();
     }
@@ -143,42 +138,4 @@ partial class App {
         if(fanData==null)return fanScan?T("Опрос…","Reading…"):"—";
         return new[]{"—","DC","PWM"}[fanData[16+i]]+" · "+Nzxt.Rpm(fanData,i)+" RPM · "+fanData[40+i]+"%";
     }
-    void CasePanel(){
-        if(!bench&&fanData==null&&!fanScan&&caseInfo=="")ReadFans(false);
-        if(caseDraft==null)caseDraft=cfg.CaseFans.Select(c=>c.Copy()).ToArray();
-        var title=Pair(Text("Smart Device V2 · PWM",18),Select(presets,casePreset,i=>{casePreset=i;Draw();},140));
-        var lanes=new StackPanel[3];
-        for(int j=0;j<3;j++){
-            int i=j;var c=caseDraft[casePreset*3+i];
-            lanes[i]=Stack(Switch("Fan "+(i+1),(fanMask&(1<<i))!=0,v=>{fanMask^=1<<i;Draw();}),Gap(6),Live(s=>FanLine(i),13),Gap(8),
-                Select(new[]{"CPU","GPU",T("Горячее из двух","Max CPU / GPU")},c.Source,v=>c.Source=v,155),Gap(8));
-            for(int j2=0;j2<5;j2++){
-                int k=j2;var val=Text(c.Points[k]+"%",12,W,true);val.Width=32;
-                var label=Text(CaseCurve.Temps[k]+"°",12,M,true);label.Width=34;
-                var bar=new Slider{Minimum=0,Maximum=100,Value=c.Points[k],IsEnabled=k<4,IsMoveToPointEnabled=true,IsSnapToTickEnabled=true,TickFrequency=1};
-                bar.ValueChanged+=delegate{int n=Math.Min(k==4?100:c.Points[k+1],Math.Max(k==0?40:Math.Max(k==3?70:40,c.Points[k-1]),(int)bar.Value));c.Points[k]=n;val.Text=n+"%";bar.Value=n;};
-                lanes[i].Children.Add(Track(label,bar,val));
-            }
-        }
-        var copy=Btn(T("Уравнять выбранные","Link selected"),()=>{
-            if(fanMask==0)return;int src=Enumerable.Range(0,3).First(i=>(fanMask&(1<<i))!=0);
-            for(int i=0;i<3;i++)if((fanMask&(1<<i))!=0)caseDraft[casePreset*3+i]=caseDraft[casePreset*3+src].Copy();Draw();
-        });
-        copy.ToolTip=T("Скопировать кривую первого отмеченного канала на остальные","Copy the first selected curve to other selected channels");
-        var settings=Stack(title,Gap(14),Columns(lanes),Gap(8),Row(copy,Gap(8),Btn(T("Сохранить","Save"),()=>{
-            cfg.CaseFans=caseDraft.Select(c=>c.Copy()).ToArray();Save();Notify(T("Профили сохранены","Presets saved"));
-        })));
-        settings.IsEnabled=guard==null;
-        var start=Btn(guard==null?T("Запустить выбранные","Start selected"):T("Остановить · 100%","Stop · 100%"),()=>{if(guard==null)StartFans();else{StopFans();Draw();}},true);
-        start.IsEnabled=!bench;
-        Add(Box(Stack(settings,Gap(10),Row(start,Gap(8),Btn(T("Проверить RPM","Read RPM"),()=>{if(guard==null)ReadFans(true);})),Gap(8),Text(caseInfo,14,cfg.Accent),
-            Text(T("Кривые работают, пока SYNORA открыта или в трее. При остановке запрашивается 100%.","Curves require SYNORA running or in tray. Stopping requests 100%."),13,M))),Gap(12));
-    }
 }
-
-
-
-
-
-
-

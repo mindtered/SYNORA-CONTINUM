@@ -28,92 +28,227 @@ partial class App {
             return first.Split('|')[1]+"\n"+string.Join("\n",new[]{"°C","RPM","V"}.Select(u=>BoardValues(s,u,false)).Where(x=>x!=""));
         },14));
     }
-    void CoolingPanel(){
-        if(drafts==null)drafts=cfg.Curves.Select(x=>x.Copy()).ToArray();
-        var curve=drafts[selectedCurve];
-        var choose=Select(presets,selectedCurve,i=>{selectedCurve=i;Draw();},140);
-        var graph=new Canvas{Height=168,Margin=new Thickness(0,8,0,10)};
-        var summary=Live(s=>Value(s,"liquid","°C")+"  ·  "+Value(s,"radiator","RPM","0")+"  /  "+Value(s,"pump","RPM","0"),14);
-        var point=new System.Windows.Shapes.Line{Stroke=B(M),StrokeDashArray=new DoubleCollection{3,4},Y1=4,Y2=145};
-        var sliders=new Slider[2,6];int drag=-1,channel=0;
-        graph.Background=B(P);
-        graph.MouseMove+=(sender,e)=>{
-            if(drag<0||!graph.IsMouseCaptured)return;
-            sliders[channel,drag].Value=Math.Max(0,Math.Min(100,Math.Round((145-e.GetPosition(graph).Y)/1.4)));
-        };
-        graph.MouseLeftButtonUp+=delegate{drag=-1;graph.ReleaseMouseCapture();};
-        graph.LostMouseCapture+=delegate{drag=-1;};
+    FrameworkElement Chart(int[] axis,int[][] lines,string[] colors,Func<Sample,double> sensor,bool liquid){
+        var graph=new Canvas{Height=157,Background=B(P)};
+        var note=Text("",13,accentInk,true);
+        var cursor=new System.Windows.Shapes.Line{Stroke=B(M),StrokeDashArray=new DoubleCollection{3,4},Y1=7,Y2=132,IsHitTestVisible=false};
+        int drag=-1,row=0;
+        Func<double,double> x=t=>40+(graph.ActualWidth-62)*Math.Max(0,Math.Min(1,(t-axis[0])/(axis.Last()-axis[0])));
+        Func<int,double> y=v=>132-1.25*v;
         Action plot=()=>{
-            graph.Children.Clear();double w=graph.ActualWidth-54;
-            if(w<50)return;
-            for(int j=0;j<=4;j++){
-                double y=5+j*35;
-                graph.Children.Add(new System.Windows.Shapes.Line{Stroke=B(D),X1=34,X2=w+34,Y1=y,Y2=y});
-                var label=Text((100-j*25)+"",11,M,true);Canvas.SetTop(label,y-6);graph.Children.Add(label);
+            graph.Children.Clear();if(graph.ActualWidth<100)return;
+            for(int i=0;i<=100;i+=25){
+                graph.Children.Add(new System.Windows.Shapes.Line{X1=40,X2=graph.ActualWidth-22,Y1=y(i),Y2=y(i),Stroke=B(D)});
+                var t=Text(i+"%",11,M,true);Canvas.SetTop(t,y(i)-7);graph.Children.Add(t);
             }
-            foreach(int t in Cooling.Degrees){
-                var label=Text(t+"°",11,M,true);Canvas.SetLeft(label,25+w*(t-20)/30);Canvas.SetTop(label,148);graph.Children.Add(label);
+            foreach(int temp in axis){
+                var t=Text(temp+"°",11,M,true);Canvas.SetLeft(t,x(temp)-9);Canvas.SetTop(t,138);graph.Children.Add(t);
             }
-            foreach(var a in new[]{curve.Fan,curve.Pump}){
-                var line=new System.Windows.Shapes.Polyline{Stroke=B(a==curve.Fan?cfg.Accent:"#E6B568"),StrokeThickness=2.5};
-                for(int i=0;i<6;i++)line.Points.Add(new Point(34+w*(Cooling.Degrees[i]-20)/30,145-1.4*a[i]));
+            graph.Children.Add(cursor);
+            for(int j=0;j<lines.Length;j++){
+                var a=lines[j];var ink=B(colors[j]);
+                var line=new System.Windows.Shapes.Polyline{Stroke=ink,StrokeThickness=2};
+                for(int i=0;i<a.Length;i++)line.Points.Add(new Point(x(axis[i]),y(a[i])));
                 graph.Children.Add(line);
-                for(int n=0;n<5;n++){
-                    int ix=n,ch=a==curve.Fan?0:1;
-                    var dot=new System.Windows.Shapes.Ellipse{Width=12,Height=12,Fill=line.Stroke,Stroke=B(P),StrokeThickness=2,Cursor=System.Windows.Input.Cursors.SizeNS,ToolTip=Cooling.Degrees[ix]+"° · "+a[ix]+"%"};
-                    Canvas.SetLeft(dot,line.Points[ix].X-6+(curve.Fan[ix]==curve.Pump[ix]?(ch==0?-5:5):0));Canvas.SetTop(dot,line.Points[ix].Y-6);
-                    dot.MouseLeftButtonDown+=(sender,e)=>{drag=ix;channel=ch;graph.CaptureMouse();e.Handled=true;};
+                for(int i=0;i<a.Length;i++){
+                    int k=i,ch=j;bool fixedPoint=i==a.Length-1||lines.Length==1&&axis[i]>=80;
+                    double offset=lines.Length==2&&Math.Abs(lines[0][i]-lines[1][i])<8?(j==0?-5:5):0;
+                    var dot=new System.Windows.Shapes.Ellipse{Width=12,Height=12,Fill=ink,Stroke=B(P),StrokeThickness=1.5,
+                        Cursor=fixedPoint?System.Windows.Input.Cursors.Arrow:System.Windows.Input.Cursors.SizeNS,
+                        ToolTip=axis[i]+" °C · "+a[i]+"%"};
+                    Canvas.SetLeft(dot,x(axis[i])-6+offset);Canvas.SetTop(dot,y(a[i])-6);
+                    if(!fixedPoint)dot.MouseLeftButtonDown+=(o,e)=>{row=ch;drag=k;graph.CaptureMouse();e.Handled=true;};
                     graph.Children.Add(dot);
                 }
             }
-            point.IsHitTestVisible=false;graph.Children.Add(point);
         };
         Action<Sample> mark=s=>{
-            double t=s.Get("liquid")??-1;point.Visibility=t<20||t>50?Visibility.Hidden:Visibility.Visible;
-            point.X1=point.X2=34+(graph.ActualWidth-54)*(t-20)/30;
+            double t=sensor(s);cursor.Visibility=t<0?Visibility.Hidden:Visibility.Visible;
+            if(t>=0)cursor.X1=cursor.X2=x(t);
+            if(drag<0)note.Text=t<0?T("Нет данных","No reading"):t.ToString("0.#")+" °C";
         };
+        graph.MouseMove+=(o,e)=>{
+            if(drag<0||!graph.IsMouseCaptured)return;
+            var a=lines[row];
+            int min=lines.Length==1?(axis[drag]>=70?70:40):axis[drag]>=(liquid?45:80)?85:row==0?35:60;
+            if(drag>0)min=Math.Max(min,a[drag-1]);
+            int v=Math.Max(min,Math.Min(a[drag+1],(int)Math.Round((132-e.GetPosition(graph).Y)/1.25)));
+            if(a[drag]!=v){a[drag]=v;plot();}
+            note.Text=axis[drag]+" °C · "+v+"%";
+        };
+        graph.MouseLeftButtonUp+=delegate{graph.ReleaseMouseCapture();};
+        graph.LostMouseCapture+=delegate{drag=-1;mark(core.Current);};
         bindings.Add(mark);graph.SizeChanged+=delegate{plot();mark(core.Current);};
-        var table=Stack(Columns(Text("°C",13,M),Text(T("Радиатор","Radiator"),14,cfg.Accent),Text(T("Помпа","Pump"),14,"#E6B568")),Gap(6));
-        Func<int[],int,UIElement> cell=(a,i)=>{
-            var val=Text(a[i]+"%",12,W,true);val.Width=34;val.Margin=new Thickness(5,0,0,0);
-            var slider=new Slider{Minimum=0,Maximum=100,Value=a[i],IsEnabled=i!=5,TickFrequency=1,IsSnapToTickEnabled=true,IsMoveToPointEnabled=true};
-            sliders[a==curve.Fan?0:1,i]=slider;
-            slider.ValueChanged+=delegate{
-                int n=Math.Max(i==5?100:i==4?85:a==curve.Fan?35:60,(int)slider.Value);
-                n=Math.Max(i==0?0:a[i-1],Math.Min(n,i==5?100:a[i+1]));
-                a[i]=n;val.Text=n+"%";slider.Value=n;plot();
-            };
-            return Pair(slider,val);
-        };
-        for(int i=0;i<6;i++)table.Children.Add(Columns(Text(Cooling.Degrees[i]+"°",13,M,true),cell(curve.Fan,i),cell(curve.Pump,i)));
-        var title=Pair(Text(T("Kraken · по температуре жидкости","Kraken · liquid temperature"),18),choose);
-        var group=new WrapPanel();
-        foreach(var b in new[]{
-            Btn(T("Применить обе кривые","Apply both curves"),()=>SendCurve(false),true),
-            Btn(T("Сохранить","Save"),()=>{cfg.Curves[selectedCurve]=curve.Copy();Save();Notify(T("Кривые сохранены","Curves saved"));}),
-            Btn(T("Сбросить","Reset"),()=>{drafts[selectedCurve]=Settings.Defaults()[selectedCurve];Draw();}),
-            Btn(T("Тест радиатора","Radiator test"),()=>SendCurve(true))}){
-            b.Margin=new Thickness(0,4,8,0);group.Children.Add(b);
-        }
-        group.IsEnabled=!bench&&!busy;
-        Add(Box(Stack(title,Gap(8),Columns(Stack(summary,graph),table),Gap(8),group,Gap(10),
-            Text(T("Сохранение меняет профиль на диске. Применение записывает кривые в Kraken. При 50 °C оба канала выходят на 100%.","Save updates the local preset. Apply writes to Kraken. Both channels reach 100% at 50 °C."),13,M),
-            Text(flowReport,14,cfg.Accent))),Gap(12));
+        return Stack(note,Gap(4),graph);
     }
-    async void SendCurve(bool test){
-        if(busy||bench||scanning||!core.HasKraken)return;
-        var curve=drafts[selectedCurve].Copy();string name=presets[selectedCurve];
-        string msg=(test?T("Вентиляторы кратко выйдут на 100%. Затем останется выбранная кривая.\n","Fans briefly reach 100%, then follow this curve.\n"):"")+
-            T("Заменить кривые радиатора и помпы в Kraken? Старые настройки устройства прочитать нельзя.","Replace both Kraken curves? The previous settings cannot be read back.");
-        if(MessageBox.Show(msg,name,MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
-        busy=true;win.IsEnabled=false;
+    bool openKraken,openCase;
+    Button krakenHeader,caseHeader;
+    Button CurveHeader(bool open,string label,TextBlock rpm,string sensor,Action toggle){
+        var b=Btn("",toggle);
+        b.HorizontalContentAlignment=HorizontalAlignment.Stretch;
+        b.Background=B(selectedPanel);b.Padding=new Thickness(12,10,12,10);
+        var icon=Text(open?"⌃":"⌄",16,accentInk);
+        var src=Text(sensor,13,M);src.MinWidth=106;src.TextAlignment=TextAlignment.Right;
+        b.Content=Pair(Row(icon,Gap(12),Text(label,15,W)),Row(rpm,Gap(16),src));
+        return b;
+    }
+    void CoolingPanel(){
+        InitCurves();int index=selectedCurve;
+        var curve=drafts[index];var rule=caseDraft[index*3];
+        var choose=Select(quickNames,index,i=>{selectedCurve=i;Draw();},125);
+        var apply=Btn(T("Применить и сохранить","Apply and save"),()=>RunFlow(curve.Copy(),false,index,false),true);
+        var save=Btn(T("Сохранить","Save"),()=>{SaveCooling(index);if(applied==index)applied=-1;flowReport=presets[index]+T(" · сохранено"," · saved");Draw();});
+        var reset=Btn(T("Сбросить","Reset"),()=>{
+            drafts[index]=Settings.Defaults()[index].Copy();
+            var fresh=CaseCurve.Shared(CaseCurve.Defaults().Skip(index*3).Take(3).ToArray());
+            for(int j=0;j<3;j++)caseDraft[index*3+j]=fresh;
+            Draw();
+        });
+        var actions=new WrapPanel();
+        foreach(var b in new FrameworkElement[]{choose,apply,save,reset}){b.Margin=new Thickness(0,0,8,6);actions.Children.Add(b);}
+        actions.IsEnabled=!busy&&!bench;
+        Add(actions,Gap(4));
+        var sources=new[]{"CPU","GPU",T("Макс. CPU / GPU","Max CPU / GPU")};
+        if(core.HasKraken){
+            bool liquid=curve.Source==0;
+            var options=new[]{T("Жидкость","Liquid")}.Concat(sources).ToArray();
+            krakenHeader=CurveHeader(openKraken,"Kraken X2",Live(s=>Value(s,"radiator","", "0")+" / "+Value(s,"pump","RPM","0"),13),options[curve.Source],()=>{openKraken=!openKraken;Draw();});
+            Add(krakenHeader,Gap(6));
+            if(openKraken){
+            var source=Select(options,curve.Source,v=>{curve.Source=v;Draw();},165);
+            var legend=Row(Text("● "+T("Радиатор","Radiator"),14,accentInk),Gap(14),Text("● "+T("Помпа","Pump"),14,Warn));
+            var chart=Chart(liquid?Cooling.Degrees:Cooling.Chip,liquid?new[]{curve.Fan,curve.Pump}:new[]{curve.ChipFan,curve.ChipPump},
+                new[]{accentInk,Warn},s=>liquid?s.Get("liquid")??-1:Cooling.Sensor(s,curve.Source-1),liquid);
+            var test=Btn(T("Тест радиатора","Radiator test"),()=>{
+                if(MessageBox.Show(win,T("Кратко поднять радиатор до 100% и оставить выбранную кривую Kraken?","Briefly boost to 100% and leave this Kraken curve applied?"),
+                    "Kraken",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)==MessageBoxResult.Yes)RunFlow(curve.Copy(),true,index,false);
+            });
+            test.IsEnabled=!bench&&!busy;
+            Add(Box(Stack(Pair(legend,source),chart,Gap(5),Pair(Live(s=>Value(s,"liquid","°C")+"  ·  "+Value(s,"radiator","RPM","0")+" / "+Value(s,"pump","RPM","0"),13),test),
+                Text(T("При 50 °C жидкости оба канала выходят на 100%.","Both channels reach 100% at 50 °C coolant."),12,M))),Gap(10));
+        }
+        }
+        if(core.HasSmart){
+            if(!bench&&fanData==null&&!fanScan&&caseInfo=="")ReadFans(true);
+            caseHeader=CurveHeader(openCase,T("Корпус","Case")+" · PWM",Live(s=>fanData==null?"—":
+                string.Join(" / ",Enumerable.Range(0,3).Where(i=>FanGuard.Ready(fanData,i)).Select(i=>Nzxt.Rpm(fanData,i)))+" RPM",13),
+                sources[rule.Source],()=>{openCase=!openCase;Draw();});
+            Add(caseHeader,Gap(6));
+            if(openCase){
+            var source=Select(sources,rule.Source,v=>{rule.Source=v;Draw();},165);
+            var chart=Chart(Cooling.Chip,new[]{rule.Points},new[]{accentInk},s=>Cooling.Sensor(s,rule.Source),false);
+            var title=Pair(Text(T("Корпус","Case")+" · "+Catalog.Name(core.Controller),17),source);
+            var status=Text(guard==null?T("Кривые SYNORA выключены","SYNORA curves inactive"):caseInfo,13,guard==null?M:accentInk);
+            var stop=Btn(guard==null?T("Проверить RPM","Read RPM"):T("Стоп PWM · 100%","Stop PWM · 100%"),()=>{
+                if(guard==null)ReadFans(true);else{StopFans();Draw();}
+            });
+            stop.IsEnabled=!bench&&!busy;
+            Add(Box(Stack(title,chart,Gap(6),Columns(Enumerable.Range(0,3).Select(i=>Live(s=>"F"+(i+1)+" · "+FanLine(i),12)).ToArray()),
+                Gap(8),Pair(status,stop))),Gap(8));
+        }
+        }
+        if(flowReport!="")Add(Text(flowReport,13,accentInk),Gap(6));
+        Add(Text(T("Одна кривая для всех рабочих PWM-каналов. Для CPU/GPU и корпуса оставь SYNORA в трее. При остановке PWM запрашивается 100%.",
+            "One curve for all ready PWM channels. Keep SYNORA running for CPU/GPU and case control. Stopping PWM requests 100%."),13,M),Gap(12));
+    }
+    Cooling chipRule;
+    bool chipWriting;
+    bool Controlling{get{return guard!=null||chipRule!=null;}}
+    async void FeedKraken(Sample s){
+        var rule=chipRule;
+        if(rule==null||chipWriting||bench||closed)return;
+        chipWriting=true;
         try{
-            var log=new List<string>();
-            var result=await Task.Run(()=>Cooling.Run(curve,test,s=>{log.Add(s);win.Dispatcher.BeginInvoke(new Action(()=>Notify(name+" · "+s)));}));
-            flowReport=name+" · "+log.First()+" → "+(test?log[5]+" → ":"")+result;
-        }catch(Exception e){flowReport=T("Проверь охлаждение · ","Check cooling · ")+e.Message;}
-        finally{busy=false;win.IsEnabled=true;Draw();Notify(flowReport);}
+            int fan=rule.Demand(s,false),pump=rule.Demand(s,true);
+            bool lost=Cooling.Sensor(s,rule.Source-1)<0||!(s.Get("liquid")>=10&&s.Get("liquid")<50);
+            await Task.Run(()=>{
+                Cooling.Check();
+                using(var h=new Nzxt(Nzxt.Kraken,true))h.LiveDuty(fan,pump);
+            });
+            if(lost)throw new System.IO.IOException(T("Проверь датчики СЖО и источник температуры","Check coolant and source sensors"));
+        }catch(Exception e){
+            if(chipRule==rule&&!closed){
+                chipRule=null;applied=-1;widgetError=flowReport=e.Message;Notify(flowReport);
+                Schedule();FlowState();if(page==2)Draw();
+            }
+        }finally{chipWriting=false;}
+    }
+    void InitCurves(){
+        if(drafts==null)drafts=cfg.Curves.Select(x=>x.Copy()).ToArray();
+        if(caseDraft!=null)return;
+        caseDraft=new CaseCurve[9];
+        for(int i=0;i<3;i++){
+            var c=CaseCurve.Shared(cfg.CaseFans.Skip(i*3).Take(3).ToArray());
+            for(int j=0;j<3;j++)caseDraft[i*3+j]=c;
+        }
+    }
+    void SaveCooling(int index){
+        if(core.HasKraken)cfg.Curves[index]=drafts[index].Copy();
+        if(core.HasSmart)for(int j=0;j<3;j++)cfg.CaseFans[index*3+j]=caseDraft[index*3].Copy();
+        Save();
+    }
+    static int AvailableChannels(byte[] data){
+        int mask=0;
+        for(int i=0;i<3;i++)if(FanGuard.Ready(data,i))mask|=1<<i;
+        return mask;
+    }
+    async void RunFlow(Cooling curve,bool test,int index,bool quick){
+        if(bench||busy||scanning||looking||pendingDiscovery||closed||core==null)return;
+        bool kraken=core.HasKraken,smart=core.HasSmart&&!test;
+        if(!kraken&&!smart)return;
+        string name=presets[index],done="";
+        busy=true;win.IsEnabled=false;widgetError="";
+        FlowState();RefreshTiles(core.Current);
+        try{
+            curve.Validate();
+            var rules=quick?cfg.CaseFans:caseDraft;
+            var shared=CaseCurve.Shared(rules.Skip(index*3).Take(3).ToArray());
+            var trio=Enumerable.Range(0,3).Select(i=>shared.Copy()).ToArray();
+            int mask=0;
+            Cooling.Check();
+            if(smart){
+                while(fanScan)await Task.Delay(50);
+                fanData=await Task.Run(()=>{using(var h=new Nzxt(core.Controller,true))return h.Fans(guard==null&&fanData==null);});
+                lastFan=DateTime.UtcNow;
+                mask=AvailableChannels(fanData);
+                if(mask==0||guard!=null&&(guard.HasExited||activeMask!=mask))
+                    throw new System.IO.IOException(T("Проверь PWM и RPM. При смене каналов останови старые кривые.","Check PWM and RPM. Stop old curves if channels changed."));
+                if(shared.Target(core.Current)<0)throw new System.IO.IOException(T("Нет температуры для корпуса. Включи доступ к CPU или выбери GPU.","Missing case sensor. Enable CPU access or select GPU."));
+            }
+            if(kraken&&curve.Source!=0&&Cooling.Sensor(core.Current,curve.Source-1)<0)
+                throw new System.IO.IOException(T("Недоступен датчик для СЖО","Cooling sensor unavailable"));
+            if(pendingDiscovery)throw new System.IO.IOException("USB · "+T("повтори после поиска","retry after discovery"));
+            applied=-1;
+            if(kraken){
+                chipRule=null;
+                while(chipWriting)await Task.Delay(50);
+                var result=await Task.Run(()=>Cooling.Run(curve,test,x=>{}));
+                done="Kraken · "+result;
+                if(curve.Source!=0)chipRule=curve;
+            }
+            if(smart){
+                if(shared.Target(core.Current)<0||pendingDiscovery)throw new System.IO.IOException("PWM · °C / USB");
+                if(guard==null)LaunchGuard(mask,trio,name);
+                else{
+                    activeRules=trio;caseInfo=name+" · PWM";
+                    FeedFans(core.Current);
+                }
+                await Task.Delay(1800);
+                if(guard==null||guard.HasExited)throw new System.IO.IOException("PWM · "+caseInfo);
+                done+=(kraken?"  +  ":"")+"PWM";
+            }
+            if(kraken&&curve.Source!=0&&chipRule!=curve)throw new System.IO.IOException("Kraken · "+widgetError);
+            if(!test){
+                if(!quick)SaveCooling(index);
+                applied=index;selectedCurve=index;
+            }
+            flowReport=name+" · "+done;
+        }catch(Exception e){
+            widgetError=flowReport=(done==""?"":done+" · ")+e.GetBaseException().Message;
+        }finally{
+            busy=false;win.IsEnabled=true;Schedule();
+            if(!quick||page==2)Draw();else{FlowState();RefreshTiles(core.Current);}
+            Notify(flowReport);
+        }
     }
 }
-
-

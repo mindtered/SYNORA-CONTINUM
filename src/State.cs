@@ -12,8 +12,13 @@ using System.Text.RegularExpressions;
 public class Settings {
     public string Language="ru",Accent="#65DDEB",Restore="";
     public int Interval=1;
+    public Dictionary<string,int[]> BoardProfiles=new Dictionary<string,int[]>();
+    public Dictionary<string,int[]> GpuProfiles=new Dictionary<string,int[]>();
+    public DesktopOptions Desktop=new DesktopOptions();
+    public bool LightTheme;
     public bool Tray,CloseTray,Collapsed,SkipAccess=true,Sync;
     public Dictionary<string,Bundle> Bundles=new Dictionary<string,Bundle>();
+    public Dictionary<string,MemoryPreset> MemoryProfiles=new Dictionary<string,MemoryPreset>();
     public Dictionary<string,int[]> Profiles=new Dictionary<string,int[]>();
     public CaseCurve[] CaseFans=CaseCurve.Defaults();
     public Cooling[] Curves=Defaults();
@@ -26,12 +31,30 @@ public class Settings {
     public Dictionary<string,Scene> Scenes=new Dictionary<string,Scene>();
     public string NzxtRestore="";
     public int[] Last=Enumerable.Repeat(0x01ff006a,20).ToArray();
-    public static readonly string Folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"SynoraContinum");
-    public static readonly string FileName=Path.Combine(Folder,"settings-08.json");
+    public static readonly string Folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"SynoraContinuum");
+    public static readonly string FileName=Path.Combine(Folder,"settings-099.json");
     public static bool ValidName(string name){return !string.IsNullOrWhiteSpace(name)&&name.Length<=40&&!name.Any(char.IsControl);}
     public void Validate(){
+        if(Desktop==null)Desktop=new DesktopOptions();
+        Desktop.Validate();
         if((Language!="ru"&&Language!="en")||!Regex.IsMatch(Accent??"",@"^#[0-9a-fA-F]{6}$")||
             !new[]{1,2,5,10}.Contains(Interval)||Profiles==null||Profiles.Count>200||Restore==null)throw new InvalidDataException();
+        if(GpuProfiles==null)GpuProfiles=new Dictionary<string,int[]>();
+        if(GpuProfiles.Count>50||GpuProfiles.Any(e=>!ValidName(e.Key)||e.Value==null||e.Value.Length!=3||
+            e.Value.Any(x=>x<0)||e.Value[0]>0xffffff||e.Value[1]>100||e.Value[2]>255))throw new InvalidDataException("GPU profile");
+        if(BoardProfiles==null)BoardProfiles=new Dictionary<string,int[]>();
+        if(BoardProfiles.Count>50)throw new InvalidDataException("Board RGB");
+        foreach(var entry in BoardProfiles){
+            int[] p=entry.Value;
+            if(!ValidName(entry.Key)||p==null||p.Length!=4||p[0]<0||!MsiBoard.Valid(p[0],p[1],p[2],p[3]))
+                throw new InvalidDataException("Board RGB");
+        }
+        if(MemoryProfiles==null)MemoryProfiles=new Dictionary<string,MemoryPreset>();
+        if(MemoryProfiles.Count>100)throw new InvalidDataException("DDR");
+        foreach(var p in MemoryProfiles){
+            if(!ValidName(p.Key)||p.Value==null)throw new InvalidDataException("DDR");
+            p.Value.Check();
+        }
         foreach(var p in Profiles){if(!ValidName(p.Key))throw new InvalidDataException();Rgb.Check(p.Value);}
         if(Restore!=""&&!Profiles.ContainsKey(Restore))throw new InvalidDataException();
         if(Bundles==null)Bundles=new Dictionary<string,Bundle>();
@@ -69,11 +92,22 @@ public class Settings {
         if(File.Exists(file))File.Replace(temp,file,null);else File.Move(temp,file);
     }
     public static Settings First(){
-        string previous=Path.Combine(Folder,"settings-07.json");
-        if(!File.Exists(previous))previous=Path.Combine(Folder,"settings-06.json");
-        if(!File.Exists(previous))previous=Path.Combine(Folder,"settings-05.json");
-        if(!File.Exists(previous))previous=Path.Combine(Folder,"settings-04.json");
-        if(!File.Exists(previous))previous=Path.Combine(Folder,"settings.json");
+        string legacy=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"SynoraContinum");
+        string previous=Path.Combine(legacy,"settings-098.json");
+        if(!File.Exists(previous))previous=Path.Combine(legacy,"settings-097.json");
+        if(!File.Exists(previous))previous=Path.Combine(legacy,"settings-096.json");
+        if(!File.Exists(previous))previous=Path.Combine(legacy,"settings-095.json");
+        if(!File.Exists(previous))previous=Path.Combine(legacy,"settings-094.json");
+        if(!File.Exists(previous))previous=Path.Combine(legacy,"settings-093.json");
+        if(!File.Exists(previous))previous=Path.Combine(legacy,"settings-092.json");
+        if(!File.Exists(previous))previous=Path.Combine(legacy,"settings-091.json");
+        if(!File.Exists(previous))previous=Path.Combine(legacy,"settings-09.json");
+        if(!File.Exists(previous))previous=Path.Combine(legacy,"settings-08.json");
+        if(!File.Exists(previous))previous=Path.Combine(legacy,"settings-07.json");
+        if(!File.Exists(previous))previous=Path.Combine(legacy,"settings-06.json");
+        if(!File.Exists(previous))previous=Path.Combine(legacy,"settings-05.json");
+        if(!File.Exists(previous))previous=Path.Combine(legacy,"settings-04.json");
+        if(!File.Exists(previous))previous=Path.Combine(legacy,"settings.json");
         if(File.Exists(previous))return Load(previous);
         var v=new Settings();
         string dir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"NordRAM");
@@ -91,12 +125,13 @@ public class Settings {
         using(var k=Registry.CurrentUser.OpenSubKey(Key))return k!=null&&k.GetValue(name)!=null;
     }
     public static bool Ours(){
-        using(var k=Registry.CurrentUser.OpenSubKey(Key))return k!=null&&string.Equals(k.GetValue("SynoraContinum") as string,"\""+Rgb.Exe+"\" --startup",StringComparison.OrdinalIgnoreCase);
+        using(var k=Registry.CurrentUser.OpenSubKey(Key))return k!=null&&string.Equals(k.GetValue("SynoraContinuum") as string,"\""+Rgb.Exe+"\" --startup",StringComparison.OrdinalIgnoreCase);
     }
     public static void Start(bool value){
         using(var k=Registry.CurrentUser.CreateSubKey(Key)){
-            if(value)k.SetValue("SynoraContinum","\""+Rgb.Exe+"\" --startup");
-            else k.DeleteValue("SynoraContinum",false);
+            if(value)k.SetValue("SynoraContinuum","\""+Rgb.Exe+"\" --startup");
+            else k.DeleteValue("SynoraContinuum",false);
+            if(value)k.DeleteValue("SynoraContinum",false);
         }
     }
 }
@@ -107,7 +142,7 @@ static class Rgb {
         for(int i=0;i<20;i++){Ene.Validate(values[i]);if((values[i]>>24)!=(values[i/5*5]>>24))throw new InvalidDataException();}
     }
     public static int[] Parse(string packed){var a=packed.Split(',').Select(int.Parse).ToArray();if(a.Length==4)a=a.SelectMany(v=>Enumerable.Repeat(v,5)).ToArray();Check(a);return a;}
-    public static bool Conflict(){return new[]{"OpenRGB","NordRAM","SignalRgb"}.Any(n=>Process.GetProcessesByName(n).Length>0);}
+    public static bool Conflict(){return RgbApps.Ram.Any(n=>Process.GetProcessesByName(n).Length>0);}
     public static int Execute(int[] values,int mask){
         if(values!=null)Check(values);
         if(!Core.MatchKit())return 40;
@@ -116,9 +151,3 @@ static class Rgb {
         return values==null?bus.Found:0;
     }
 }
-
-
-
-
-
-

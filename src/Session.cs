@@ -55,7 +55,7 @@ sealed class RyzenSensor:IDisposable {
 sealed class AccessSession:IDisposable {
     [DllImport("kernel32.dll")] static extern bool GetNamedPipeClientProcessId(SafePipeHandle pipe,out int pid);
     [DllImport("kernel32.dll")] static extern bool GetNamedPipeServerProcessId(SafePipeHandle pipe,out int pid);
-    const int Temp=1,Probe=2,Apply=3,Board=4,Hello=0x53594e31;
+    const int Temp=1,Probe=2,Apply=3,Board=4,Memory=5,BoardLed=6,Hello=0x53594e31;
     const string Prefix="Synora.Local.";
     readonly object gate=new object();
     NamedPipeServerStream pipe;
@@ -111,6 +111,31 @@ sealed class AccessSession:IDisposable {
             }catch{Dispose();throw;}
         }
     }
+    public bool CanRestoreBoard{get;private set;}
+    internal int SetBoard(int mode,int a,int b,int rate){
+        if(!MsiBoard.Valid(mode,a,b,rate))return 40;
+        lock(gate){
+            if(!Connected)return 42;
+            try{
+                writer.Write(BoardLed);writer.Write(mode);writer.Write(a);writer.Write(b);writer.Write(rate);
+                writer.Flush();int rc=Receive();
+                if(rc==0&&mode!=MsiBoard.Probe)CanRestoreBoard=mode!=MsiBoard.Restore;
+                if(rc==46)CanRestoreBoard=true;
+                return rc;
+            }catch{Dispose();throw;}
+        }
+    }
+    internal int SetMemory(int kind,int count,int mask,int[] colors){
+        if(!MemoryKit.Valid(kind,count,mask,colors))throw new InvalidDataException();
+        lock(gate){
+            if(!Connected)throw new IOException("SYNORA · Session offline");
+            try{
+                writer.Write(Memory);writer.Write(kind);writer.Write(count);writer.Write(mask);
+                foreach(var color in colors)writer.Write(color);
+                writer.Flush();return Receive();
+            }catch{Dispose();throw;}
+        }
+    }
     public int Command(int[] values,int mask){return Ask(values==null?Probe:Apply,values,mask);}
     public void Read(Sample s){
         lock(gate){
@@ -129,7 +154,7 @@ sealed class AccessSession:IDisposable {
     }
     public void Dispose(){
         lock(gate){
-            Sensor=false;
+            Sensor=false;CanRestoreBoard=false;
             if(pipe!=null){pipe.Dispose();pipe=null;}
             if(helper!=null){helper.Dispose();helper=null;}
         }
@@ -149,6 +174,7 @@ sealed class AccessSession:IDisposable {
             using(var board=Core.Detect("SELECT Product FROM Win32_BaseBoard","Product",Core.HasBoard)?new BoardReader():null)
             using(var input=new BinaryReader(client))
             using(var output=new BinaryWriter(client)){
+                MsiBoard rgb=null;
                 output.Write(Hello);output.Write(sensor!=null&&sensor.Ready?1:0);output.Flush();
                 try{
                     while(!shell.HasExited){
@@ -161,6 +187,17 @@ sealed class AccessSession:IDisposable {
                             output.Flush();continue;
                         }
                         if(cmd==Temp)rc=sensor==null?-1:sensor.Read();
+                        else if(cmd==BoardLed){
+                            int mode=input.ReadInt32(),a=input.ReadInt32(),b=input.ReadInt32(),rate=input.ReadInt32();
+                            if(rgb==null)rgb=new MsiBoard();
+                            try{rc=rgb.Execute(mode,a,b,rate);}catch{rc=42;}
+                        }
+                        else if(cmd==Memory){
+                            int family=input.ReadInt32(),count=input.ReadInt32(),bits=input.ReadInt32();
+                            int[] colors=new int[4];for(int i=0;i<4;i++)colors[i]=input.ReadInt32();
+                            try{rc=MemoryKit.Execute(family,count,bits,colors);}
+                            catch(InvalidDataException){rc=43;}catch{rc=42;}
+                        }
                         else if(cmd==Probe||cmd==Apply){
                             int mask=15;int[] values=null;
                             if(cmd==Apply){
@@ -178,5 +215,3 @@ sealed class AccessSession:IDisposable {
         return 0;
     }
 }
-
-

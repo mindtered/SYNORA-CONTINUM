@@ -26,7 +26,20 @@ interface IAdapter {
 class Core:ITelemetry,IDisposable {
     public List<Device> Devices=new List<Device>();
     public List<string> Errors=new List<string>();
-    public bool Kit,HasKraken,HasSmart;
+    public bool Kit;
+    internal bool MsiRgb;
+    internal GpuLight GpuRgb;
+    internal string GpuReport="";
+    internal BoardUsb UsbRgb;
+    internal string UsbReport="";
+    internal bool BoardRgb{get{return MsiRgb||UsbRgb!=null;}}
+    internal MemoryKit Memory;
+    internal bool HasKraken{get{return Cooler==Nzxt.Kraken;}}
+    internal bool HasSmart{get{return Catalog.Hub(Controller);}}
+    internal int Cooler,Controller;
+    internal bool PumpRgb{get{return Catalog.PumpRgb(Cooler);}}
+    internal bool HubRgb{get{return Catalog.HubRgb(Controller);}}
+    internal readonly HardwareIds ids=new HardwareIds();
     public long InstalledBytes;
     public Sample Current{get;private set;}
     public event Action<Sample> Updated;
@@ -66,44 +79,64 @@ class Core:ITelemetry,IDisposable {
         Query("SELECT PNPDeviceID FROM Win32_PnPEntity WHERE PNPClass='System'",r=>bus|=V(r,"PNPDeviceID").StartsWith(@"PCI\VEN_1022&DEV_790B&SUBSYS_7B791462"));
         return Compatible(board,parts,bus);
     }
+    // Synthetic inventory for offline checks. Never opens a device.
+    internal Core(int pump,int hub){
+        Cooler=pump;Controller=hub;
+        Current=new Sample();
+    }
     public Core(){
         Current=new Sample();
         Add("Host",Environment.MachineName);
-        string board="";bool bus=false;var parts=new List<string>();
+        string board="",vendor="";int boardRows=0;bool bus=false;var parts=new List<string>();
         Scan("Caption,Version FROM Win32_OperatingSystem",r=>Add("OS",V(r,"Caption")+" · "+V(r,"Version")));
-        Scan("Product FROM Win32_BaseBoard",r=>{
+        Scan("Manufacturer,Product,Version FROM Win32_BaseBoard",r=>{
+            boardRows++;vendor=BoardUsb.Vendor(V(r,"Manufacturer"));
+            MsiRgb=MsiBoard.Matches(V(r,"Manufacturer"),V(r,"Product"),V(r,"Version"));
             board=V(r,"Product");Add("Board",board);
             var match=Regex.Match(board,@"\b[ABXZH][0-9]{3}[E]?\b");
             if(match.Success)Add("Chipset",match.Value,"model");
         });
         Scan("Name,NumberOfCores,NumberOfLogicalProcessors FROM Win32_Processor",r=>Add("CPU",V(r,"Name")+" · "+r["NumberOfCores"]+"C / "+r["NumberOfLogicalProcessors"]+"T","load"));
         bool nvidia=false;
-        Scan("Name,PNPDeviceID FROM Win32_VideoController",r=>{Add("GPU",V(r,"Name"));nvidia|=V(r,"PNPDeviceID").StartsWith(@"PCI\VEN_10DE&",StringComparison.OrdinalIgnoreCase);});
-        Scan("PartNumber,DeviceLocator,Capacity,ConfiguredClockSpeed,ConfiguredVoltage FROM Win32_PhysicalMemory",r=>{
-            string part=V(r,"PartNumber");parts.Add(part);InstalledBytes+=Convert.ToInt64(r["Capacity"]);
+        Scan("Name,PNPDeviceID FROM Win32_VideoController",r=>{Add("GPU",V(r,"Name"));ids.Record(V(r,"PNPDeviceID"));nvidia|=V(r,"PNPDeviceID").StartsWith(@"PCI\VEN_10DE&",StringComparison.OrdinalIgnoreCase);});
+        if(nvidia)GpuRgb=GpuLight.Detect(out GpuReport);
+        else if(Devices.Any(d=>d.Type=="GPU"))GpuReport="GPU RGB: requires NVIDIA NVAPI";
+        var kinds=new List<int>();
+        Scan("PartNumber,DeviceLocator,Capacity,ConfiguredClockSpeed,ConfiguredVoltage,SMBIOSMemoryType FROM Win32_PhysicalMemory",r=>{
+            string part=V(r,"PartNumber");parts.Add(part);kinds.Add(Convert.ToInt32(r["SMBIOSMemoryType"]));InstalledBytes+=Convert.ToInt64(r["Capacity"]);
             Add("DIMM",V(r,"DeviceLocator")+" · "+part+" · "+(Convert.ToInt64(r["Capacity"])>>30)+" GiB");
             int speed=Convert.ToInt32(r["ConfiguredClockSpeed"]),volt=Convert.ToInt32(r["ConfiguredVoltage"]);
             if(speed>0)Add("RAMspeed",speed+" MT/s","SMBIOS");
             if(volt>0)Add("RAMvolt",(volt/1000.0).ToString("0.###")+" V","SMBIOS");
         });
         Scan("Model,Size FROM Win32_DiskDrive",r=>Add("Disk",V(r,"Model")+" · "+Math.Round(Convert.ToDouble(r["Size"])/1e9)+" GB"));
-        Scan("Name,PNPDeviceID FROM Win32_PnPEntity WHERE PNPClass='System' OR PNPDeviceID LIKE 'USB%'",r=>{
+        Scan("Name,PNPDeviceID FROM Win32_PnPEntity WHERE Present=True AND (PNPClass='System' OR PNPDeviceID LIKE 'USB%')",r=>{
             string id=V(r,"PNPDeviceID").ToUpperInvariant();
             if(id.StartsWith(@"PCI\VEN_1022&DEV_790B&SUBSYS_7B791462"))bus=true;
+            if(id.StartsWith(@"USB\")||id.StartsWith(@"PCI\VEN_1022&DEV_790B"))ids.Record(id);
             var match=Regex.Match(id,@"^USB\\VID_([0-9A-F]{4})&PID_([0-9A-F]{4})\\");
             if(!match.Success)return;
             string code=match.Groups[1].Value+":"+match.Groups[2].Value;
-            if(code=="1E71:170E")Add("Cooling","NZXT Kraken X2","USB HID");
-            else if(code=="1E71:2006")Add("Controller","NZXT Smart Device V2","info");
-            else Add("USB",(code.StartsWith("1E71")?"NZXT":V(r,"Name"))+" · "+code);
+            int pid=Catalog.Product("USB "+code);
+            if(pid!=0)Add(Catalog.Hub(pid)?"Controller":"Cooling","NZXT "+Catalog.Name(pid),code);
+            else Add("USB",(Catalog.Other(code)??(code.StartsWith("1E71")?"NZXT":V(r,"Name")))+" · "+code);
         });
+        if(boardRows==1)UsbRgb=BoardUsb.Detect(vendor,ids,b=>b.Available(),out UsbReport);
+        else MsiRgb=false;
+        if(UsbRgb!=null)Add("RGB",UsbRgb.Name,"USB");
         Kit=Compatible(board,parts,bus);
+        Memory=MemoryKit.Identify(parts,kinds,ids.Count("PCI 1022:790B")==1&&Errors.Count==0);
+        if(Memory!=null)Add("MemoryFamily",Memory.Name,Memory.Enabled?"verify":"inventory");
         if(Kit)Add("RGB","TOUGHRAM DDR4 · ENE","verify");
-        HasKraken=Name("Cooling")!=""&&Nzxt.Supported(Nzxt.Kraken);
-        HasSmart=Name("Controller")!=""&&Nzxt.Supported(Nzxt.Smart);
-        if(HasKraken)Add("NZXT","Kraken X2","USB RGB");
-        if(HasSmart)Add("NZXT","Smart Device V2","USB RGB");
-        CanAccess=HasBoard(board)||Kit||Name("CPU").Contains("Ryzen 7 5700X");
+        int pump=ids.Single(false),hub=ids.Single(true);
+        if(pump!=0&&Nzxt.Supported(pump))Cooler=pump;
+        if(hub!=0&&Nzxt.Supported(hub))Controller=hub;
+        if(PumpRgb)Add("NZXT",Catalog.Name(Cooler),"USB RGB");
+        if(HubRgb)Add("NZXT",Catalog.Name(Controller),"USB RGB");
+        if(Catalog.Modern(Cooler)){
+            var modern=new KrakenModern(Cooler);modern.Discover(this);adapters.Add(modern);
+        }
+        CanAccess=HasBoard(board)||Kit||(Memory!=null&&Memory.Enabled)||Name("CPU").Contains("Ryzen 7 5700X");
         string scope=null;try{scope=SensorBridge.Find();}catch{}
         foreach(var a in Plan(nvidia&&Nvidia.Available,HasKraken,scope)){
             try{a.Discover(this);adapters.Add(a);}
@@ -116,14 +149,47 @@ class Core:ITelemetry,IDisposable {
     public void Publish(Sample s){Current=s;if(Updated!=null)Updated(s);}
     public void Dispose(){foreach(var a in adapters.OfType<IDisposable>())a.Dispose();}
 }
-class WindowsSensors:IAdapter {
+class WindowsSensors:IAdapter,IDisposable {
+    [StructLayout(LayoutKind.Explicit)]
+    struct CounterValue {
+        [FieldOffset(0)] internal uint Status;
+        [FieldOffset(8)] internal double Value;
+    }
+    [DllImport("pdh.dll")] static extern uint PdhOpenQueryW(IntPtr source,IntPtr user,out IntPtr query);
+    [DllImport("pdh.dll",CharSet=CharSet.Unicode,ExactSpelling=true)] static extern uint PdhAddEnglishCounterW(IntPtr query,string path,IntPtr data,out IntPtr counter);
+    [DllImport("pdh.dll")] static extern uint PdhCollectQueryData(IntPtr query);
+    [DllImport("pdh.dll")] static extern uint PdhGetFormattedCounterValue(IntPtr counter,uint flags,IntPtr type,out CounterValue value);
+    [DllImport("pdh.dll")] static extern uint PdhCloseQuery(IntPtr query);
+    IntPtr query,performance;
+    public void Dispose(){if(query!=IntPtr.Zero)PdhCloseQuery(query);query=IntPtr.Zero;}
+    void StartClock(){
+        if(PdhOpenQueryW(IntPtr.Zero,IntPtr.Zero,out query)!=0)return;
+        if(PdhAddEnglishCounterW(query,@"\Processor Information(_Total)\% Processor Performance",IntPtr.Zero,out performance)!=0)Dispose();
+    }
+    internal static double Estimate(int nominal,double percent){
+        double mhz=nominal*percent/100;
+        return mhz>0&&mhz<15000?Math.Round(mhz):0;
+    }
+    void ReadClock(Sample s){
+        if(CallNtPowerInformation(11,IntPtr.Zero,0,freq,freq.Length*4)!=0)return;
+        CounterValue v;
+        // PDH_FMT_DOUBLE | PDH_FMT_NOCAP100 keeps boost above the nominal rate.
+        if(query!=IntPtr.Zero&&PdhCollectQueryData(query)==0&&
+            PdhGetFormattedCounterValue(performance,0x8200,IntPtr.Zero,out v)==0&&v.Status<=1){
+            var mhz=Estimate(freq[1],v.Value);
+            if(mhz>0){s["mhz"]=mhz;return;}
+        }
+        long sum=0;int count=0;
+        for(int i=2;i<freq.Length;i+=6)if(freq[i]>0){sum+=freq[i];count++;}
+        if(count>0)s["mhz"]=Math.Round((double)sum/count);
+    }
     [DllImport("kernel32")] static extern bool GetSystemTimes(out long idle,out long kernel,out long user);
     [DllImport("kernel32")] static extern bool GlobalMemoryStatusEx([In,Out]long[] mem);
     [DllImport("kernel32")] static extern long GetTickCount64();
     [DllImport("powrprof.dll")] static extern int CallNtPowerInformation(int level,IntPtr input,int bytes,[Out]int[] output,int size);
     long prev,total;
     int[] freq=new int[Environment.ProcessorCount*6];
-    public void Discover(Core c){Read(new Sample());c.Add("RAM","Windows","load");}
+    public void Discover(Core c){StartClock();Read(new Sample());c.Add("RAM","Windows","load");}
     public void Read(Sample s){
         long i,k,u;
         if(GetSystemTimes(out i,out k,out u)){
@@ -136,7 +202,7 @@ class WindowsSensors:IAdapter {
             s["ram"]=100.0*(mem[1]-mem[2])/mem[1];s["used"]=(mem[1]-mem[2])/1073741824.0;s["total"]=mem[1]/1073741824.0;
         }
         s["up"]=GetTickCount64()/1000;
-        if(CallNtPowerInformation(11,IntPtr.Zero,0,freq,freq.Length*4)==0&&freq[2]>0)s["mhz"]=freq[2];
+        ReadClock(s);
     }
 }
 class Nvidia:IAdapter,IDisposable {
@@ -163,7 +229,7 @@ class Nvidia:IAdapter,IDisposable {
         uint v;ulong usage;
         if(nvmlDeviceGetUtilizationRates(dev,out usage)==0)s["gpu"]=(uint)usage;
         if(nvmlDeviceGetTemperature(dev,0,out v)==0)s["gpuT"]=v;
-        if(nvmlDeviceGetClockInfo(dev,0,out v)==0)s["gpuHz"]=v;
+        if((nvmlDeviceGetClockInfo(dev,0,out v)==0&&v>0)||(nvmlDeviceGetClockInfo(dev,1,out v)==0&&v>0))s["gpuHz"]=v;
         if(nvmlDeviceGetPowerUsage(dev,out v)==0)s["gpuW"]=v/1000.0;
         if(nvmlDeviceGetFanSpeed(dev,out v)==0)s["gpuFan"]=v;
         var mem=new ulong[3];if(nvmlDeviceGetMemoryInfo(dev,mem)==0)s["vram"]=mem[2]/1073741824.0;
@@ -229,6 +295,7 @@ class SensorBridge:IAdapter {
             double v=Convert.ToDouble(r["Value"]);
             if(double.IsNaN(v)||double.IsInfinity(v))return;
             if(id.Contains("cpu")&&type=="Temperature"&&(name.Contains("Package")||name.Contains("Tctl")||name.Contains("Tdie")))s["cpuT"]=v;
+            if(id.Contains("gpu")&&type=="Clock"&&name=="GPU Core"&&v>0&&!s.ContainsKey("gpuHz"))s["gpuHz"]=v;
             if(id.Contains("gpu")&&type=="Load"&&name=="GPU Core"&&!s.ContainsKey("gpu"))s["gpu"]=v;
             if(id.Contains("gpu")&&type=="Temperature"&&name=="GPU Core"&&!s.ContainsKey("gpuT"))s["gpuT"]=v;
             if(id.Contains("cpu")&&type=="Power"&&name=="CPU Package")s["cpuW"]=v;
@@ -238,7 +305,3 @@ class SensorBridge:IAdapter {
         },scope);
     }
 }
-
-
-
-
