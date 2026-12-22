@@ -7,7 +7,7 @@ public sealed class Cooling {
     static readonly int[] old={30,33,36,40,45,50};
     static readonly int[] preview={30,32,33,35,36,38,40,42,45,48,50};
     public static readonly int[] Degrees={30,35,40,45,50};
-    internal static readonly int[] Chip={30,35,40,45,50,55,60,65,70,75,80,85};
+    internal static readonly int[] Chip={30,35,40,45,50,55,60,65,70,75,80,85,90,95};
     public int Source; // 0 coolant, 1 CPU, 2 GPU, 3 hotter
     public int[] Fan={40,50,60,70,90,100},Pump={65,70,80,90,100,100};
     public int[] ChipFan,ChipPump;
@@ -30,10 +30,14 @@ public sealed class Cooling {
         if(Source<0||Source>3)throw new InvalidDataException("Temperature source");
         Fan=Expand(Fan,35);Pump=Expand(Pump,60);
         if(ChipFan==null&&ChipPump==null&&Source==0){
-            ChipFan=Chip.Select(t=>At(Fan,30+(t-30)*20.0/55)).ToArray();
-            ChipPump=Chip.Select(t=>At(Pump,30+(t-30)*20.0/55)).ToArray();
+            ChipFan=Chip.Select(t=>At(Fan,30+(t-30)*20.0/65)).ToArray();
+            ChipPump=Chip.Select(t=>At(Pump,30+(t-30)*20.0/65)).ToArray();
         }
-        Verify(ChipFan,12,35,10);Verify(ChipPump,12,60,10);
+        if(ChipFan!=null&&ChipPump!=null&&ChipFan.Length==12&&ChipPump.Length==12){
+            Verify(ChipFan,12,35,10);Verify(ChipPump,12,60,10);
+            ChipFan=ChipFan.Concat(new[]{100,100}).ToArray();ChipPump=ChipPump.Concat(new[]{100,100}).ToArray();
+        }
+        Verify(ChipFan,Chip.Length,35,10);Verify(ChipPump,Chip.Length,60,10);
     }
     internal static int Interpolate(int[] axis,int[] a,double t){
         if(t<=axis[0])return a[0];

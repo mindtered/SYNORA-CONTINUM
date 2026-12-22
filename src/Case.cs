@@ -11,7 +11,7 @@ public sealed class CaseCurve {
     public int Source=2;
     public int[] Points;
     static readonly int[] cpuTemps={35,45,60,70,80},gpuTemps={40,50,60,70,80};
-    internal int[] Temps{get{return Points.Length==12?Cooling.Chip:Source==1?gpuTemps:cpuTemps;}}
+    internal int[] Temps{get{return Points.Length==Cooling.Chip.Length?Cooling.Chip:Source==1?gpuTemps:cpuTemps;}}
     internal static CaseCurve Shared(CaseCurve[] group){
         foreach(var c in group)c.Validate();
         var rule=new CaseCurve{Source=group.All(c=>c.Source==group[0].Source)?group[0].Source:2,
@@ -23,8 +23,9 @@ public sealed class CaseCurve {
     }
     public CaseCurve Copy(){return new CaseCurve{Points=(int[])Points.Clone(),Source=Source};}
     public void Validate(){
-        if(Source<0||Source>2||Points==null||(Points.Length!=5&&Points.Length!=12)||Points[0]<40||
-            Points.Last()!=100||Points[Points.Length==5?3:8]<70||(Points.Length==12&&Points[10]!=100)||
+        if(Points!=null&&Points.Length==12&&Points[10]==100&&Points[11]==100)Points=Points.Concat(new[]{100,100}).ToArray();
+        if(Source<0||Source>2||Points==null||(Points.Length!=5&&Points.Length!=Cooling.Chip.Length)||Points[0]<40||
+            Points.Last()!=100||Points[Points.Length==5?3:8]<70||(Points.Length==Cooling.Chip.Length&&Points[10]<85)||
             !Points.SequenceEqual(Points.OrderBy(x=>x)))throw new InvalidDataException("Smart PWM");
     }
     internal int Target(Sample s){

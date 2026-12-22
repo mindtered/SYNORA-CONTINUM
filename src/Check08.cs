@@ -189,14 +189,16 @@ partial class App {
         foreach(var axis in new[]{Cooling.Degrees,Cooling.Chip})
             for(int i=0;i<axis.Length;i++)Assert06(axis[i]==30+i*5,"five degree spacing");
         var rule=CaseCurve.Shared(CaseCurve.Defaults().Take(3).ToArray());
-        Assert06(rule.Points.Length==12&&rule.Points[10]==100&&rule.Points[11]==100,"shared PWM");
+        Assert06(rule.Points.Length==14&&rule.Points[10]==100&&rule.Points[11]==100,"shared PWM");
+        rule.Points[10]=90;rule.Points[11]=92;rule.Points[12]=96;
+        Assert06(rule.Target(new Sample{{"cpuT",90},{"gpuT",40}})==96 && rule.Target(new Sample{{"cpuT",95},{"gpuT",40}})==100,"extended fan curve");
         var data=new Sample{{"cpuT",38},{"gpuT",45},{"liquid",33}};
         foreach(var c in Settings.Defaults()){
             c.Validate();c.Source=3;
-            Assert06(c.ChipFan.Length==12&&c.Demand(data,false)==c.ChipFan[3],"hotter chip");
+            Assert06(c.ChipFan.Length==14&&c.Demand(data,false)==c.ChipFan[3],"hotter chip");
             Assert06(c.Demand(new Sample(),true)==100,"sensor loss");
             data["liquid"]=50;Assert06(c.Demand(data,false)==100,"liquid guard");data["liquid"]=33;
-            for(int j=0;j<12;j++)Assert06(Cooling.Interpolate(Cooling.Chip,c.ChipPump,30+5*j)==c.ChipPump[j],"chip anchors");
+            for(int j=0;j<14;j++)Assert06(Cooling.Interpolate(Cooling.Chip,c.ChipPump,30+5*j)==c.ChipPump[j],"chip anchors");
         }
     }
     internal static void CheckPlans(){

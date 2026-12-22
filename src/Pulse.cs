@@ -49,9 +49,10 @@ partial class App {
                 var a=lines[j];var ink=B(colors[j]);
                 var line=new System.Windows.Shapes.Polyline{Stroke=ink,StrokeThickness=2};
                 for(int i=0;i<a.Length;i++)line.Points.Add(new Point(x(axis[i]),y(a[i])));
+                if(liquid)line.Points.Add(new Point(x(axis.Last()),y(100)));
                 graph.Children.Add(line);
                 for(int i=0;i<a.Length;i++){
-                    int k=i,ch=j;bool fixedPoint=i==a.Length-1||lines.Length==1&&axis[i]>=80;
+                    int k=i,ch=j;bool fixedPoint=i==a.Length-1;
                     double offset=lines.Length==2&&Math.Abs(lines[0][i]-lines[1][i])<8?(j==0?-5:5):0;
                     var dot=new System.Windows.Shapes.Ellipse{Width=12,Height=12,Fill=ink,Stroke=B(P),StrokeThickness=1.5,
                         Cursor=fixedPoint?System.Windows.Input.Cursors.Arrow:System.Windows.Input.Cursors.SizeNS,
@@ -65,12 +66,12 @@ partial class App {
         Action<Sample> mark=s=>{
             double t=sensor(s);cursor.Visibility=t<0?Visibility.Hidden:Visibility.Visible;
             if(t>=0)cursor.X1=cursor.X2=x(t);
-            if(drag<0)note.Text=t<0?T("Нет данных","No reading"):t.ToString("0.#")+" °C";
+            if(drag<0)note.Text=(t<0?T("Нет данных","No reading"):t.ToString("0.#")+" °C")+(liquid?T("   ·   от 50 °C — 100%","   ·   100% from 50 °C"):"");
         };
         graph.MouseMove+=(o,e)=>{
             if(drag<0||!graph.IsMouseCaptured)return;
             var a=lines[row];
-            int min=lines.Length==1?(axis[drag]>=70?70:40):axis[drag]>=(liquid?45:80)?85:row==0?35:60;
+            int min=lines.Length==1?(axis[drag]>=80?85:axis[drag]>=70?70:40):axis[drag]>=(liquid?45:80)?85:row==0?35:60;
             if(drag>0)min=Math.Max(min,a[drag-1]);
             int v=Math.Max(min,Math.Min(a[drag+1],(int)Math.Round((132-e.GetPosition(graph).Y)/1.25)));
             if(a[drag]!=v){a[drag]=v;plot();}
@@ -117,7 +118,7 @@ partial class App {
             if(openKraken){
             var source=Select(options,curve.Source,v=>{curve.Source=v;Draw();},165);
             var legend=Row(Text("● "+T("Радиатор","Radiator"),14,accentInk),Gap(14),Text("● "+T("Помпа","Pump"),14,Warn));
-            var chart=Chart(liquid?Cooling.Degrees:Cooling.Chip,liquid?new[]{curve.Fan,curve.Pump}:new[]{curve.ChipFan,curve.ChipPump},
+            var chart=Chart(Cooling.Chip,liquid?new[]{curve.Fan,curve.Pump}:new[]{curve.ChipFan,curve.ChipPump},
                 new[]{accentInk,Warn},s=>liquid?s.Get("liquid")??-1:Cooling.Sensor(s,curve.Source-1),liquid);
             var test=Btn(T("Тест радиатора","Radiator test"),()=>{
                 if(MessageBox.Show(win,T("Кратко поднять радиатор до 100% и оставить выбранную кривую Kraken?","Briefly boost to 100% and leave this Kraken curve applied?"),
