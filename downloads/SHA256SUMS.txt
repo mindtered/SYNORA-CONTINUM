@@ -1,2 +1,3 @@
 6d9bc6af5cddac2cb52a272c37f1e0c9684bf84d8c1d25158948eab98cd74aab  Synora-0.8.0-win-x64.zip
+80b8997dc0e5fd0bdd8b35ed3559d57d2d7a18bda03287d62f5b6857fc166093  Synora-0.9.10-win-x64.zip
 bfdb7b747f0790bcea14c3b6ee05963e4ea589debec76f59c923087ebdea9792  Synora-0.9.9-win-x64.zip
