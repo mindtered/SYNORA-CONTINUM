@@ -240,6 +240,6 @@ partial class App {
             var next=Settings.Load(d.FileName);
             if(MessageBox.Show(T("Заменить настройки и профили? Восстановление при входе потребуется включить заново.","Replace settings and profiles? Sign-in restore will be reset."),"SYNORA",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;
             next.Restore="";next.NzxtRestore="";next.NzxtLast=cfg.NzxtLast;next.SkipAccess=cfg.SkipAccess;next.Last=cfg.Last;next.Save();cfg=next;applied=-1;gpuProfile="";boardProfile="";memoryName="";syncName="";drafts=null;caseDraft=null;pixelZone=-1;dots.Clear();profile="";draft=(int[])cfg.Last.Clone();SelectDdr(AllDdr);Schedule();
-        }),Gap(8),Btn(T("Выход","Exit"),()=>{exit=true;win.Close();})),Gap(18),Text("SYNORA CONTINUUM   /   0.9.9   ·   Windows x64",14,M,true));
+        }),Gap(8),Btn(T("Выход","Exit"),()=>{exit=true;win.Close();})),Gap(18),Text("SYNORA CONTINUUM   /   0.9.10   ·   Windows x64",14,M,true));
     }
 }

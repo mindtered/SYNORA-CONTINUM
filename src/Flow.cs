@@ -11,6 +11,14 @@ public sealed class Cooling {
     public int Source; // 0 coolant, 1 CPU, 2 GPU, 3 hotter
     public int[] Fan={40,50,60,70,90,100},Pump={65,70,80,90,100,100};
     public int[] ChipFan,ChipPump;
+    internal void CopyChannel(bool toPump){
+        Validate();
+        var fan=Source==0?Fan:ChipFan;
+        var pump=Source==0?Pump:ChipPump;
+        if(toPump){
+            for(int i=0;i<fan.Length;i++)pump[i]=Math.Max(60,fan[i]);
+        }else Array.Copy(pump,fan,pump.Length);
+    }
     public Cooling Copy(){
         Validate();
         return new Cooling{Source=Source,Fan=Fan.ToArray(),Pump=Pump.ToArray(),ChipFan=ChipFan.ToArray(),ChipPump=ChipPump.ToArray()};

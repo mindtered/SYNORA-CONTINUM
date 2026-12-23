@@ -28,11 +28,11 @@ partial class App {
             return first.Split('|')[1]+"\n"+string.Join("\n",new[]{"°C","RPM","V"}.Select(u=>BoardValues(s,u,false)).Where(x=>x!=""));
         },14));
     }
-    FrameworkElement Chart(int[] axis,int[][] lines,string[] colors,Func<Sample,double> sensor,bool liquid){
+    FrameworkElement Chart(int[] axis,int[] a,string color,Func<Sample,double> sensor,bool liquid,int floor){
         var graph=new Canvas{Height=157,Background=B(P)};
         var note=Text("",13,accentInk,true);
         var cursor=new System.Windows.Shapes.Line{Stroke=B(M),StrokeDashArray=new DoubleCollection{3,4},Y1=7,Y2=132,IsHitTestVisible=false};
-        int drag=-1,row=0;
+        int drag=-1;
         Func<double,double> x=t=>40+(graph.ActualWidth-62)*Math.Max(0,Math.Min(1,(t-axis[0])/(axis.Last()-axis[0])));
         Func<int,double> y=v=>132-1.25*v;
         Action plot=()=>{
@@ -45,20 +45,19 @@ partial class App {
                 var t=Text(temp+"°",11,M,true);Canvas.SetLeft(t,x(temp)-9);Canvas.SetTop(t,138);graph.Children.Add(t);
             }
             graph.Children.Add(cursor);
-            for(int j=0;j<lines.Length;j++){
-                var a=lines[j];var ink=B(colors[j]);
+            {
+                var ink=B(color);
                 var line=new System.Windows.Shapes.Polyline{Stroke=ink,StrokeThickness=2};
                 for(int i=0;i<a.Length;i++)line.Points.Add(new Point(x(axis[i]),y(a[i])));
                 if(liquid)line.Points.Add(new Point(x(axis.Last()),y(100)));
                 graph.Children.Add(line);
                 for(int i=0;i<a.Length;i++){
-                    int k=i,ch=j;bool fixedPoint=i==a.Length-1;
-                    double offset=lines.Length==2&&Math.Abs(lines[0][i]-lines[1][i])<8?(j==0?-5:5):0;
+                    int k=i;bool fixedPoint=i==a.Length-1;
                     var dot=new System.Windows.Shapes.Ellipse{Width=12,Height=12,Fill=ink,Stroke=B(P),StrokeThickness=1.5,
                         Cursor=fixedPoint?System.Windows.Input.Cursors.Arrow:System.Windows.Input.Cursors.SizeNS,
                         ToolTip=axis[i]+" °C · "+a[i]+"%"};
-                    Canvas.SetLeft(dot,x(axis[i])-6+offset);Canvas.SetTop(dot,y(a[i])-6);
-                    if(!fixedPoint)dot.MouseLeftButtonDown+=(o,e)=>{row=ch;drag=k;graph.CaptureMouse();e.Handled=true;};
+                    Canvas.SetLeft(dot,x(axis[i])-6);Canvas.SetTop(dot,y(a[i])-6);
+                    if(!fixedPoint)dot.MouseLeftButtonDown+=(o,e)=>{drag=k;graph.CaptureMouse();e.Handled=true;};
                     graph.Children.Add(dot);
                 }
             }
@@ -70,8 +69,7 @@ partial class App {
         };
         graph.MouseMove+=(o,e)=>{
             if(drag<0||!graph.IsMouseCaptured)return;
-            var a=lines[row];
-            int min=lines.Length==1?(axis[drag]>=80?85:axis[drag]>=70?70:40):axis[drag]>=(liquid?45:80)?85:row==0?35:60;
+            int min=axis[drag]>=(liquid?45:80)?85:floor==40&&axis[drag]>=70?70:floor;
             if(drag>0)min=Math.Max(min,a[drag-1]);
             int v=Math.Max(min,Math.Min(a[drag+1],(int)Math.Round((132-e.GetPosition(graph).Y)/1.25)));
             if(a[drag]!=v){a[drag]=v;plot();}
@@ -82,8 +80,8 @@ partial class App {
         bindings.Add(mark);graph.SizeChanged+=delegate{plot();mark(core.Current);};
         return Stack(note,Gap(4),graph);
     }
-    bool openKraken,openCase;
-    Button krakenHeader,caseHeader;
+    bool openKraken,openPump,openCase;
+    Button krakenHeader,pumpHeader,caseHeader;
     Button CurveHeader(bool open,string label,TextBlock rpm,string sensor,Action toggle){
         var b=Btn("",toggle);
         b.HorizontalContentAlignment=HorizontalAlignment.Stretch;
@@ -113,20 +111,39 @@ partial class App {
         if(core.HasKraken){
             bool liquid=curve.Source==0;
             var options=new[]{T("Жидкость","Liquid")}.Concat(sources).ToArray();
-            krakenHeader=CurveHeader(openKraken,"Kraken X2",Live(s=>Value(s,"radiator","", "0")+" / "+Value(s,"pump","RPM","0"),13),options[curve.Source],()=>{openKraken=!openKraken;Draw();});
-            Add(krakenHeader,Gap(6));
-            if(openKraken){
-            var source=Select(options,curve.Source,v=>{curve.Source=v;Draw();},165);
-            var legend=Row(Text("● "+T("Радиатор","Radiator"),14,accentInk),Gap(14),Text("● "+T("Помпа","Pump"),14,Warn));
-            var chart=Chart(Cooling.Chip,liquid?new[]{curve.Fan,curve.Pump}:new[]{curve.ChipFan,curve.ChipPump},
-                new[]{accentInk,Warn},s=>liquid?s.Get("liquid")??-1:Cooling.Sensor(s,curve.Source-1),liquid);
+            if(openKraken||openPump)
+                Add(Pair(Text(T("Датчик Kraken · оба канала","Kraken sensor · both channels"),14,M),
+                    Select(options,curve.Source,v=>{curve.Source=v;Draw();},165)),Gap(6));
+            for(int channel=0;channel<2;channel++){
+                bool pump=channel==1, expanded=pump?openPump:openKraken;
+                string key=pump?"pump":"radiator";
+                var header=CurveHeader(expanded,"Kraken X2 · "+(pump?T("Помпа","Pump"):T("Радиатор","Radiator")),
+                    Live(s=>Value(s,key,"RPM","0"),13),options[curve.Source],()=>{
+                        if(pump)openPump=!openPump;else openKraken=!openKraken;
+                        Draw();
+                    });
+                if(pump)pumpHeader=header;else krakenHeader=header;
+                Add(header,Gap(6));
+                if(!expanded)continue;
+                var points=pump?(liquid?curve.Pump:curve.ChipPump):(liquid?curve.Fan:curve.ChipFan);
+                var chart=Chart(Cooling.Chip,points,pump?Warn:accentInk,
+                    s=>liquid?s.Get("liquid")??-1:Cooling.Sensor(s,curve.Source-1),liquid,pump?60:35);
+                var copy=Btn(pump?T("Копировать с радиатора","Copy from radiator"):T("Копировать с помпы","Copy from pump"),()=>{
+                    curve.CopyChannel(pump);
+                    flowReport=T("Кривая скопирована в черновик","Curve copied to draft");
+                    Draw();
+                });
+                copy.IsEnabled=!busy;
+                var hint=Text(pump?T("Минимум помпы 60%","Pump minimum 60%"):T("Минимум радиатора 35%","Radiator minimum 35%"),13,M);
+                Add(Box(Stack(Pair(hint,copy),chart)),Gap(8));
+            }
+            if(openKraken||openPump){
             var test=Btn(T("Тест радиатора","Radiator test"),()=>{
                 if(MessageBox.Show(win,T("Кратко поднять радиатор до 100% и оставить выбранную кривую Kraken?","Briefly boost to 100% and leave this Kraken curve applied?"),
                     "Kraken",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)==MessageBoxResult.Yes)RunFlow(curve.Copy(),true,index,false);
             });
             test.IsEnabled=!bench&&!busy;
-            Add(Box(Stack(Pair(legend,source),chart,Gap(5),Pair(Live(s=>Value(s,"liquid","°C")+"  ·  "+Value(s,"radiator","RPM","0")+" / "+Value(s,"pump","RPM","0"),13),test),
-                Text(T("При 50 °C жидкости оба канала выходят на 100%.","Both channels reach 100% at 50 °C coolant."),12,M))),Gap(10));
+            Add(Pair(Text(T("При 50 °C жидкости оба канала выходят на 100%.","Both channels reach 100% at 50 °C coolant."),12,M),test),Gap(10));
         }
         }
         if(core.HasSmart){
@@ -137,7 +154,7 @@ partial class App {
             Add(caseHeader,Gap(6));
             if(openCase){
             var source=Select(sources,rule.Source,v=>{rule.Source=v;Draw();},165);
-            var chart=Chart(Cooling.Chip,new[]{rule.Points},new[]{accentInk},s=>Cooling.Sensor(s,rule.Source),false);
+            var chart=Chart(Cooling.Chip,rule.Points,accentInk,s=>Cooling.Sensor(s,rule.Source),false,40);
             var title=Pair(Text(T("Корпус","Case")+" · "+Catalog.Name(core.Controller),17),source);
             var status=Text(guard==null?T("Кривые SYNORA выключены","SYNORA curves inactive"):caseInfo,13,guard==null?M:accentInk);
             var stop=Btn(guard==null?T("Проверить RPM","Read RPM"):T("Стоп PWM · 100%","Stop PWM · 100%"),()=>{

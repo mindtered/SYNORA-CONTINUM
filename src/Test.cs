@@ -65,7 +65,11 @@ partial class App {
                     Assert06(openKraken&&openCase,"curve expand");
                     caseHeader.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
                     Assert06(!openCase&&openKraken,"curve collapse");
-                    openCase=true;
+                    pumpHeader.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+                    Assert06(openPump&&openKraken&&!openCase,"pump independent");
+                    krakenHeader.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+                    Assert06(openPump&&!openKraken,"pump only");
+                    openKraken=true;
                 }
                 body.Children.Clear();bindings.Clear();
                 s["cpuT"]=38;s["gpuT"]=46;

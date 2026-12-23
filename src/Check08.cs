@@ -188,6 +188,16 @@ partial class App {
         }
         foreach(var axis in new[]{Cooling.Degrees,Cooling.Chip})
             for(int i=0;i<axis.Length;i++)Assert06(axis[i]==30+i*5,"five degree spacing");
+        foreach(int source in new[]{0,1,2,3}){
+            var c=Settings.Defaults()[0].Copy();c.Source=source;
+            var fan=source==0?c.Fan:c.ChipFan;
+            var pump=source==0?c.Pump:c.ChipPump;
+            var other=(source==0?c.ChipPump:c.Pump).ToArray();
+            c.CopyChannel(true);c.Validate();
+            Assert06(pump.SequenceEqual(fan.Select(v=>Math.Max(60,v)))&&fan[0]==35,"pump floor");
+            c.CopyChannel(false);c.Validate();
+            Assert06(fan.SequenceEqual(pump)&&!ReferenceEquals(fan,pump)&&other.SequenceEqual(source==0?c.ChipPump:c.Pump),"independent curves");
+        }
         var rule=CaseCurve.Shared(CaseCurve.Defaults().Take(3).ToArray());
         Assert06(rule.Points.Length==14&&rule.Points[10]==100&&rule.Points[11]==100,"shared PWM");
         rule.Points[10]=90;rule.Points[11]=92;rule.Points[12]=96;

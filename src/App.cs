@@ -13,7 +13,7 @@ using System.Threading.Tasks;
 using System.Reflection;
 using System.Windows.Markup;
 using Forms=System.Windows.Forms;
-[assembly:AssemblyVersion("0.9.9.0")]
+[assembly:AssemblyVersion("0.9.10.0")]
 [assembly:AssemblyProduct("SYNORA CONTINUUM")]
 
 partial class App {
@@ -156,7 +156,7 @@ partial class App {
         nzDraft=cfg.NzxtLast.Copy();
         draft=(int[])cfg.Last.Clone();
         profile=cfg.Profiles.Where(p=>p.Value.SequenceEqual(draft)).Select(p=>p.Key).FirstOrDefault()??"";
-        win=new Window{Title="SYNORA CONTINUUM  0.9.9",Background=B(Bg),Foreground=B(W),FontFamily=new FontFamily("Segoe UI"),FontSize=14,
+        win=new Window{Title="SYNORA CONTINUUM  0.9.10",Background=B(Bg),Foreground=B(W),FontFamily=new FontFamily("Segoe UI"),FontSize=14,
             Width=Math.Min(1180,SystemParameters.WorkArea.Width),Height=Math.Min(810,SystemParameters.WorkArea.Height),
             MinWidth=800,MinHeight=480,WindowStartupLocation=WindowStartupLocation.CenterScreen,UseLayoutRounding=true};
         using(var s=Assembly.GetExecutingAssembly().GetManifestResourceStream("Theme.xaml"))win.Resources=(ResourceDictionary)XamlReader.Load(s);
@@ -166,7 +166,7 @@ partial class App {
         logo.SetResourceReference(System.Windows.Shapes.Path.FillProperty,"Accent");
         accessButton=Switch(T("Доступ к железу","Hardware access"),false,v=>Access(v,false));
         accessButton.ToolTip=T("CPU, плата и DDR до полного выхода · UAC","CPU, board and DDR until exit · UAC");
-        var top=Box(Pair(Row(logo,Gap(14),HeaderText("SYNORA",17,false),Gap(8),HeaderText("CONTINUUM",15,true),Gap(28),head),Row(accessButton,Gap(20),HeaderText("LOCAL   /   0.9.9",13,true))),P,16);
+        var top=Box(Pair(Row(logo,Gap(14),HeaderText("SYNORA",17,false),Gap(8),HeaderText("CONTINUUM",15,true),Gap(28),head),Row(accessButton,Gap(20),HeaderText("LOCAL   /   0.9.10",13,true))),P,16);
         top.SetResourceReference(Border.BackgroundProperty,"Panel");
         head.SetResourceReference(TextBlock.ForegroundProperty,"Muted");
         DockPanel.SetDock(top,Dock.Top);root.Children.Add(top);
