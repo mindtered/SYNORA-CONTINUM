@@ -1,12 +1,12 @@
 <div align="center">
 
-![SYNORA CONTINUUM — Your hardware. One ecosystem.](./synora.svg)
+![SYNORA CONTINUUM — Your hardware. One ecosystem.](./synora-continuum.svg)
 
 **Your hardware. One ecosystem.**
 
-**English** · [Русский](README.ru.md) · [Project principles (RU)](PRINCIPLES.md)
+**English** · [Russian](README.ru.md) · [Project principles (RU)](PRINCIPLES.md)
 
-[**Download 0.9.9 Preview for Windows x64**](https://github.com/mindtered/SYNORA-CONTINUUM/raw/refs/heads/main/downloads/Synora-0.9.9-win-x64.zip) · [SHA-256](downloads/SHA256SUMS.txt)
+[**Download 0.9.10 Preview for Windows x64**](https://github.com/mindtered/SYNORA-CONTINUUM/raw/refs/heads/main/downloads/Synora-0.9.10-win-x64.zip) · [SHA-256](downloads/SHA256SUMS.txt)
 
 </div>
 
@@ -22,11 +22,11 @@ SYNORA CONTINUUM brings PC monitoring, addressable RGB lighting and cooling cont
 2. Start with **Overview** and **Pulse**. Basic monitoring works without administrator privileges. Some CPU, motherboard and DDR features require a separate [PawnIO](https://pawnio.eu/) installation and the **Hardware access** setting.
 3. Close other apps that control the same devices before applying changes. Run only one fan controller at a time.
 
-On first launch, version 0.9.9 reads your previous settings and saves changes to `%LOCALAPPDATA%\SynoraContinuum\settings-099.json`. You can enable startup manually in Settings.
+On first launch, version 0.9.10 reads your previous settings and saves changes to `%LOCALAPPDATA%\SynoraContinuum\settings-099.json`. You can enable startup manually in Settings.
 
-## 0.9.9 · Cooling curves
+## 0.9.10 · Cooling curves
 
-Choose Idle, Balance or Game in Pulse. Click a device row to expand its curves. Drag the points and apply the whole profile, or save without changing hardware. Flow switches saved profiles. CPU clock is an estimated average. GPU clock follows live driver readings.
+Expand the radiator and pump separately. Both use the same Kraken sensor. Copy from the other channel to replace the current draft curve. The pump keeps a 60% minimum. Choose Idle, Balance or Game in Pulse. Click a device row to expand its curves. Drag the points and apply the whole profile, or save without changing hardware. Flow switches saved profiles. CPU clock is an estimated average. GPU clock follows live driver readings.
 
 CPU, GPU and hotter-of-two curves have 14 points from 30 to 95 °C. Keep SYNORA running for software control. Kraken X2 stores radiator and pump curves with 5 coolant points from 30 to 50 °C and full output at 50 °C. The common scale extends to 95 °C. Coolant output stays at 100% beyond 50 °C. Software curves require at least 85% from 80 °C and 100% at 95 °C. Review migrated settings before applying.
 
